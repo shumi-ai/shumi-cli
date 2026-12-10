@@ -68,7 +68,7 @@ export function registerMarketCommand(program) {
   const premium = market
     .command('coinbase-premium')
     .description('Coinbase spot vs offshore premium for BTC or ETH (US spot demand read)')
-    .option('--asset <asset>', 'BTC or ETH (default BTC)')
+    .option('--asset <asset>', 'BTC or ETH (default: both, under assets)')
     .action(typedAction({
       route: 'market/coinbase-premium',
       query: (ctx, opts) => (opts.asset ? { asset: String(opts.asset).toUpperCase() } : {}),
@@ -78,11 +78,16 @@ export function registerMarketCommand(program) {
   withSchema(premium, {
     kind: 'object',
     fields: {
-      asset: 'string — BTC or ETH',
+      status: 'string — ok | partial | unavailable',
+      assets: 'object — without --asset: { BTC, ETH }, each shaped like the single-asset reply below',
+      asset: 'string — with --asset: BTC or ETH',
       premiumPct: 'number — current premium in percent (positive = US spot demand pays more)',
       sign: 'string — premium | discount | flat',
-      points: 'array<{ t, premiumPct }> — recent hourly premium path',
-      note: 'string — set when hourly candles were unavailable',
+      series: 'array<{ t, premiumPct, partial }> | null — hourly premium path, last 24h',
+      seriesNote: 'string — how the series was built, or why it is missing',
+      min24h: '{ premiumPct, t } | null',
+      max24h: '{ premiumPct, t } | null',
+      reason: 'string — set when status is unavailable',
     },
   });
 
@@ -94,11 +99,13 @@ export function registerMarketCommand(program) {
   withSchema(kalman, {
     kind: 'object',
     fields: {
-      side: 'string — above | below the 50-day Kalman line at the last daily close',
-      distance: 'number — distance from the line (percent)',
-      asOf: 'string — close the reading is based on',
+      available: 'boolean — false when the daily closes are missing or stale (then side is null and message says why)',
+      side: 'string | null — above | below the 50-day Kalman line at the last daily close',
+      distancePct: 'number — distance of the close from the line, in percent',
+      close: 'number', kalman50: 'number',
+      sinceDay: 'string — first day of the current side', daysOnSide: 'number',
+      asOf: 'string — daily close the reading is based on',
     },
-    note: 'Field names follow the upstream payload; run with --json for the exact keys.',
   });
 
   market

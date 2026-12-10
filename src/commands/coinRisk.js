@@ -84,7 +84,7 @@ export function registerCoinRiskCommand(coinCmd) {
       trend_weekly: 'string',
       sentiment_stance: 'string',
       btc_correlation: 'number',
-      levels: 'object — price levels and trade plans: as_of, price_source, context, atr14, next_support, next_resistance, stop_long, stop_short, rr_long, rr_short, plan_long, plan_short ({ entry { low, high, entry_mid }, stop { price }, take_profit { price }, rr, conviction { score } }), conviction_long, conviction_short, thin_market; a side or the whole block can be { unavailable: true, reason }',
+      levels: 'object — price levels and trade plans: as_of, price_source, context, atr14, next_support, next_resistance, stop_long, stop_short, rr_long, rr_short, plan_long, plan_short ({ entry { low, high, entry_mid }, stop { price }, take_profit { price }, rr, conviction { score } }), conviction_long, conviction_short, thin_market; a side, a field or the whole block can be { status: "unavailable", reason }; thin_market.value === true means the levels are indicative only; take_profit.projected === true means a 2R projection, not a price level',
     },
     note: 'Funding applies to perpetual positions only; spot positions have no funding. The sign of funding_apr says which side carries the cost. Single-symbol returns a flat object; multi-symbol returns an array, one row per symbol.',
   });
@@ -224,10 +224,11 @@ export function renderSingleRisk(envelope) {
 }
 
 const lvNum = (n) => (typeof n === 'number' && Number.isFinite(n) ? String(Number(n.toPrecision(5))) : null);
-const lvPrice = (x) => lvNum(x?.price ?? x);
+const isUnavailable = (x) => x?.status === 'unavailable';
+const lvPrice = (x) => (isUnavailable(x) ? null : lvNum(x?.price ?? x));
 
 function planLine(label, plan) {
-  if (!plan || plan.unavailable) return null;
+  if (!plan || isUnavailable(plan)) return null;
   const lo = lvNum(plan.entry?.low);
   const hi = lvNum(plan.entry?.high);
   const parts = [];
@@ -235,7 +236,7 @@ function planLine(label, plan) {
   const stop = lvPrice(plan.stop);
   if (stop) parts.push(`stop ${stop}`);
   const tp = lvPrice(plan.take_profit);
-  if (tp) parts.push(`tp ${tp}`);
+  if (tp) parts.push(plan.take_profit?.projected ? `tp ${tp} (2R projection)` : `tp ${tp}`);
   const rr = lvNum(plan.rr?.value ?? plan.rr);
   if (rr) parts.push(`R:R ${rr}`);
   const score = plan.conviction?.score;
@@ -246,12 +247,16 @@ function planLine(label, plan) {
 /** One-line levels/plan summary for the single-symbol human view; null when absent. */
 export function levelsSummary(levels) {
   if (!levels || typeof levels !== 'object') return null;
-  if (levels.unavailable) return `unavailable (${levels.reason || 'no data'})`;
+  if (isUnavailable(levels)) return `unavailable (${levels.reason || 'no data'})`;
   const parts = [];
   const sup = lvPrice(levels.next_support);
   const res = lvPrice(levels.next_resistance);
   if (sup) parts.push(`support ${sup}`);
   if (res) parts.push(`resistance ${res}`);
   for (const p of [planLine('long', levels.plan_long), planLine('short', levels.plan_short)]) if (p) parts.push(p);
-  return parts.length ? parts.join(' | ') + '  (--json for the full block)' : null;
+  if (!parts.length) return null;
+  const thin = levels.thin_market;
+  const indicative = thin && (thin.value === true || thin.thin === true)
+    ? `  (indicative only: ${thin.reason || 'thin market'})` : '';
+  return parts.join(' | ') + indicative + '  (--json for the full block)';
 }
