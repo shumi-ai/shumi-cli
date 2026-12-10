@@ -1,7 +1,7 @@
 {
   "name": "shumi",
   "version": "0.10.1",
-  "description": "Shumi — crypto trade intelligence from your terminal",
+  "description": "Shumi \u2014 crypto trade intelligence from your terminal",
   "type": "module",
   "bin": {
     "shumi": "bin/shumi.js"
@@ -18,7 +18,8 @@
     "dev": "node --watch bin/shumi.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "manifest:sync": "gh api repos/mayrsascha/coinrotator-ai/contents/docs/manifest.snapshot.json -H 'Accept: application/vnd.github.raw' > tests/fixtures/manifest.json"
   },
   "keywords": [
     "crypto",

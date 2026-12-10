@@ -1,12 +1,13 @@
 import { apiGet } from '../lib/api-client.js';
 import { renderOk, renderErr, spinner } from '../lib/output.js';
-import { typedAction } from '../lib/typedCmd.js';
+import { typedAction, addUniversalFlags } from '../lib/typedCmd.js';
+import { withSchema } from '../lib/schema.js';
 import { formatPrice, formatRelative } from '../lib/smartFormat.js';
 
 export function registerMarketCommand(program) {
   const market = program
     .command('market')
-    .description('market-wide data (health, global, crossing, prices, baselines)')
+    .description('market-wide data (health, global, crossing, prices, baselines, fast-moves, coinbase-premium, btc-kalman)')
     .action(typedAction({
       route: 'market/health',
       spinner: 'market health…',
@@ -45,6 +46,67 @@ export function registerMarketCommand(program) {
       }),
       spinner: 'market baselines…',
     }));
+
+  const fastMoves = market
+    .command('fast-moves')
+    .description('what is moving unusually fast right now: market flag, sectors, coin movers (4h/24h vs the market)')
+    .action(typedAction({ route: 'market/fast-moves', spinner: 'fast moves…' }));
+  addUniversalFlags(fastMoves);
+  withSchema(fastMoves, {
+    kind: 'object',
+    fields: {
+      status: "string — 'ok' or 'no_data' (with reason)",
+      asOf: 'string (ISO time)',
+      window: 'string — how the 4h/24h moves are measured',
+      market: 'object<{ median4hPct, median24hPct, btc4hPct, btc24hPct, coinsUp4h, coinsDown4h, coinsTracked, flag: selloff|rally|null, perps? }>',
+      sectors: 'array<sector rows with leaders>',
+      movers: 'object<{ up, down }> — coin rows with move vs the market',
+      quiet: 'boolean — nothing unusual right now',
+    },
+  });
+
+  const premium = market
+    .command('coinbase-premium')
+    .description('Coinbase spot vs offshore premium for BTC or ETH (US spot demand read)')
+    .option('--asset <asset>', 'BTC or ETH (default: both, under assets)')
+    .action(typedAction({
+      route: 'market/coinbase-premium',
+      query: (ctx, opts) => (opts.asset ? { asset: String(opts.asset).toUpperCase() } : {}),
+      spinner: 'coinbase premium…',
+    }));
+  addUniversalFlags(premium);
+  withSchema(premium, {
+    kind: 'object',
+    fields: {
+      status: 'string — ok | partial | unavailable',
+      assets: 'object — without --asset: { BTC, ETH }, each shaped like the single-asset reply below',
+      asset: 'string — with --asset: BTC or ETH',
+      premiumPct: 'number — current premium in percent (positive = US spot demand pays more)',
+      sign: 'string — premium | discount | flat',
+      series: 'array<{ t, premiumPct, partial }> | null — hourly premium path, last 24h',
+      seriesNote: 'string — how the series was built, or why it is missing',
+      min24h: '{ premiumPct, t } | null',
+      max24h: '{ premiumPct, t } | null',
+      reason: 'string — set when status is unavailable',
+    },
+  });
+
+  const kalman = market
+    .command('btc-kalman')
+    .description('which side of its 50-day Kalman line Bitcoin last closed on, and the distance')
+    .action(typedAction({ route: 'market/btc-kalman50', spinner: 'BTC Kalman 50…' }));
+  addUniversalFlags(kalman);
+  withSchema(kalman, {
+    kind: 'object',
+    fields: {
+      available: 'boolean — false when the daily closes are missing or stale (then side is null and message says why)',
+      side: 'string | null — above | below the 50-day Kalman line at the last daily close',
+      distancePct: 'number — distance of the close from the line, in percent',
+      close: 'number', kalman50: 'number',
+      sinceDay: 'string — first day of the current side', daysOnSide: 'number',
+      asOf: 'string — daily close the reading is based on',
+    },
+  });
 
   market
     .command('prices')

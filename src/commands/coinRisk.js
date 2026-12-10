@@ -60,6 +60,7 @@ export function registerCoinRiskCommand(coinCmd) {
             trend_weekly: d.trend_weekly,
             sentiment: d.sentiment_stance,
             btc_corr: d.btc_correlation,
+            levels: d.levels,
           } : { symbol: symbols[i].toUpperCase(), error: 'no data' };
         });
         const aggregate = {
@@ -83,6 +84,7 @@ export function registerCoinRiskCommand(coinCmd) {
       trend_weekly: 'string',
       sentiment_stance: 'string',
       btc_correlation: 'number',
+      levels: 'object — price levels and trade plans: as_of, price_source, context, atr14, next_support, next_resistance, stop_long, stop_short, rr_long, rr_short, plan_long, plan_short ({ entry { low, high, entry_mid }, stop { price }, take_profit { price }, rr, conviction { score } }), conviction_long, conviction_short, thin_market; a side, a field or the whole block can be { status: "unavailable", reason }; thin_market.value === true means the levels are indicative only; take_profit.projected === true means a 2R projection, not a price level',
     },
     note: 'Funding applies to perpetual positions only; spot positions have no funding. The sign of funding_apr says which side carries the cost. Single-symbol returns a flat object; multi-symbol returns an array, one row per symbol.',
   });
@@ -146,6 +148,59 @@ export function registerCoinRiskCommand(coinCmd) {
       spinner: (ctx) => `coin ${ctx.args[0]}…`,
       human: renderCoinLookup,
     }));
+
+  const onchain = coinCmd
+    .command('onchain')
+    .argument('<symbol>', 'coin symbol')
+    .description('on-chain positioning: holder concentration, smart-money flow, liquidity')
+    .option('--chain <chain>', 'chain (ethereum, solana, base, bsc, ...) when the coin has several')
+    .option('--address <address>', 'token contract address')
+    .option('--coin-id <id>', 'CoinGecko coin id, to pin the coin')
+    .action(typedAction({
+      route: (ctx) => `coin/onchain/${encodeURIComponent(ctx.args[0])}`,
+      query: (ctx, opts) => ({
+        ...(opts.chain && { chain: opts.chain }),
+        ...(opts.address && { address: opts.address }),
+        ...(opts.coinId && { coinId: opts.coinId }),
+      }),
+      spinner: (ctx) => `on-chain positioning for ${ctx.args[0]}…`,
+    }));
+  addUniversalFlags(onchain);
+  withSchema(onchain, {
+    kind: 'object',
+    fields: {
+      symbol: 'string',
+      chain: 'string',
+      holders: 'object — holder concentration (top holders share)',
+      smart_money: 'object — smart-money flow',
+      liquidity: 'object — pool liquidity',
+    },
+    note: 'Coins without an on-chain token return an unavailable status with a reason. Shares a rate-limited upstream; run with --json for the exact keys.',
+  });
+
+  const quoteTrends = coinCmd
+    .command('quote-trends')
+    .argument('<symbol>', 'coin symbol')
+    .description('trend on each quote leg (USD, BTC, ETH) per interval')
+    .option('--coin-id <id>', 'CoinGecko coin id, to pin the coin')
+    .option('--intervals <list>', 'comma-separated intervals (e.g. 1d,1w)')
+    .action(typedAction({
+      route: (ctx) => `coin/quote-trends/${encodeURIComponent(ctx.args[0])}`,
+      query: (ctx, opts) => ({
+        ...(opts.coinId && { coinId: opts.coinId }),
+        ...(opts.intervals && { intervals: opts.intervals }),
+      }),
+      spinner: (ctx) => `quote-leg trends for ${ctx.args[0]}…`,
+    }));
+  addUniversalFlags(quoteTrends);
+  withSchema(quoteTrends, {
+    kind: 'object',
+    fields: {
+      symbol: 'string',
+      legs: 'object<{ USD, BTC, ETH }> — per leg, per interval: trend (UP | HODL | DOWN) and since',
+    },
+    note: 'Field names follow the upstream payload; run with --json for the exact keys.',
+  });
 }
 
 export function renderSingleRisk(envelope) {
@@ -163,5 +218,45 @@ export function renderSingleRisk(envelope) {
     ['BTC corr',        d.btc_correlation],
   ];
   for (const [k, v] of lines) process.stdout.write(`${k.padEnd(16)} ${v ?? '—'}\n`);
+  const lv = levelsSummary(d.levels);
+  if (lv) process.stdout.write(`${'levels'.padEnd(16)} ${lv}\n`);
   if (d.sentiment_summary) process.stdout.write(`\nsummary: ${d.sentiment_summary}\n`);
+}
+
+const lvNum = (n) => (typeof n === 'number' && Number.isFinite(n) ? String(Number(n.toPrecision(5))) : null);
+const isUnavailable = (x) => x?.status === 'unavailable';
+const lvPrice = (x) => (isUnavailable(x) ? null : lvNum(x?.price ?? x));
+
+function planLine(label, plan) {
+  if (!plan || isUnavailable(plan)) return null;
+  const lo = lvNum(plan.entry?.low);
+  const hi = lvNum(plan.entry?.high);
+  const parts = [];
+  if (lo && hi) parts.push(`entry ${lo}-${hi}`);
+  const stop = lvPrice(plan.stop);
+  if (stop) parts.push(`stop ${stop}`);
+  const tp = lvPrice(plan.take_profit);
+  if (tp) parts.push(plan.take_profit?.projected ? `tp ${tp} (2R projection)` : `tp ${tp}`);
+  const rr = lvNum(plan.rr?.value ?? plan.rr);
+  if (rr) parts.push(`R:R ${rr}`);
+  const score = plan.conviction?.score;
+  if (typeof score === 'number') parts.push(`${score}/10`);
+  return parts.length ? `${label} ${parts.join(' ')}` : null;
+}
+
+/** One-line levels/plan summary for the single-symbol human view; null when absent. */
+export function levelsSummary(levels) {
+  if (!levels || typeof levels !== 'object') return null;
+  if (isUnavailable(levels)) return `unavailable (${levels.reason || 'no data'})`;
+  const parts = [];
+  const sup = lvPrice(levels.next_support);
+  const res = lvPrice(levels.next_resistance);
+  if (sup) parts.push(`support ${sup}`);
+  if (res) parts.push(`resistance ${res}`);
+  for (const p of [planLine('long', levels.plan_long), planLine('short', levels.plan_short)]) if (p) parts.push(p);
+  if (!parts.length) return null;
+  const thin = levels.thin_market;
+  const indicative = thin && (thin.value === true || thin.thin === true)
+    ? `  (indicative only: ${thin.reason || 'thin market'})` : '';
+  return parts.join(' | ') + indicative + '  (--json for the full block)';
 }
