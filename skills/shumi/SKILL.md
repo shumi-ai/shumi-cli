@@ -67,7 +67,7 @@ shumi coin onchain <SYMBOL> --agent          # holder concentration, smart-money
 shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 
-Stocks, ETFs, metals, indices and FX perps: `shumi rwa lookup <SYMBOL> --agent`
+Stocks, ETFs, metals, indices and FX perps: `shumi rwa lookup <SYMBOL> --agent`; screen with `shumi rwa screener --agent`
 (also `shumi stock` / `shumi commodity`).
 
 ## Workflow 3: check the data before you state it
