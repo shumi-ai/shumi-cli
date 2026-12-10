@@ -63,11 +63,19 @@ shumi ask "why is HYPE pumping?"
 
 | Command | Endpoint |
 |---|---|
-| `shumi coin risk <symbol>` | Bundled risk context (price, funding, trend, sentiment, BTC correlation) |
+| `shumi coin risk <symbol>` | Bundled risk context (price, funding, trend, sentiment, BTC correlation, price levels and trade plans in `levels`) |
 | `shumi funding momentum [--symbol X]` | Funding-rate momentum, market-wide or per coin |
 | `shumi regime active\|signals\|history <sym>\|confidence` | Market regime state |
 | `shumi signal-quality` | Sharpe, win rate, sample size for the signal layer |
 | `shumi market prices [--symbols ...] [--baselines]` | Bulk live prices, optional 4h/24h/7d baselines |
+| `shumi market fast-moves` | What is moving unusually fast right now (market flag, sectors, movers) |
+| `shumi market coinbase-premium [--asset BTC\|ETH]` | Coinbase spot vs offshore premium |
+| `shumi market btc-kalman` | Which side of its 50-day Kalman line Bitcoin closed on |
+| `shumi coin onchain <symbol> [--chain] [--address] [--coin-id]` | On-chain positioning: holders, smart money, liquidity |
+| `shumi coin quote-trends <symbol> [--coin-id] [--intervals]` | Trend on the USD, BTC and ETH quote legs |
+| `shumi category performance [--days 7\|14\|30] [--view sectors\|all] [--order best\|worst] [--limit n]` | Category performance ranking |
+| `shumi rwa screener [--venue] [--type] [--level venue\|underlying]` | RWA trend and baseline rows |
+| `shumi tweets <handle> --raw` | The recent tweets as typed data (no summary) |
 
 ### NLP queries (free-form, AI-routed)
 

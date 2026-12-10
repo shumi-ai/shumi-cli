@@ -1,4 +1,5 @@
 import { typedAction, addUniversalFlags } from '../lib/typedCmd.js';
+import { withSchema } from '../lib/schema.js';
 
 /**
  * Typed category commands.
@@ -40,4 +41,30 @@ export function registerCategoryCommand(program) {
       route: (ctx) => `category/sentiment/${encodeURIComponent(ctx.args[0])}`,
       spinner: (ctx) => `category sentiment ${ctx.args[0]}…`,
     }));
+
+  const perf = cat.command('performance')
+    .description('category performance ranking over 7/14/30 days')
+    .option('--days <n>', 'window in days: 7, 14 or 30 (default 7)')
+    .option('--view <view>', 'sectors (curated) or all')
+    .option('--order <order>', 'best or worst first')
+    .option('--limit <n>', 'rows to return')
+    .action(typedAction({
+      route: 'category/performance',
+      query: (ctx, opts) => ({
+        ...(opts.days && { days: opts.days }),
+        ...(opts.view && { view: opts.view }),
+        ...(opts.order && { order: opts.order }),
+        ...(opts.limit && { limit: opts.limit }),
+      }),
+      spinner: 'category performance…',
+    }));
+  addUniversalFlags(perf);
+  withSchema(perf, {
+    kind: 'object with array',
+    fields: {
+      days: 'number — window',
+      categories: 'array<{ name, performance pct over the window, coin count }> — ordered by --order',
+    },
+    note: 'Field names follow the upstream payload; run with --json for the exact keys.',
+  });
 }

@@ -28,6 +28,28 @@ export function registerRwaCommand(program) {
     fields: { count: 'number', assets: 'array<{ id, symbol, name, assetType, venue }>' },
   });
 
+  const screener = rwa
+    .command('screener')
+    .description('trend and baseline rows per contract (venue) or per underlying asset')
+    .option('--venue <venue>', 'builder dex / venue slug (e.g. xyz)')
+    .option('--type <type>', 'asset class: equity | etf | commodity | index | fx')
+    .option('--level <level>', 'venue (one row per contract) or underlying (one row per asset)')
+    .action(typedAction({
+      route: 'rwa/screener',
+      query: (ctx, opts) => ({
+        ...(opts.venue && { venue: opts.venue }),
+        ...(opts.type && { type: opts.type }),
+        ...(opts.level && { level: opts.level }),
+      }),
+      spinner: 'rwa screener…',
+    }));
+  addUniversalFlags(screener);
+  withSchema(screener, {
+    kind: 'object with array',
+    fields: { rows: 'array<{ id, symbol, assetType, venue, price, trend, baselines }> — per contract (level=venue) or per asset (level=underlying)' },
+    note: 'Field names follow the upstream payload; run with --json for the exact keys.',
+  });
+
   const lookup = rwa
     .command('lookup')
     .argument('<symbol>', 'ticker (e.g. AAPL, GOLD)')

@@ -63,6 +63,8 @@ shumi sentiment coin <SYMBOL> --agent
 shumi regime history <SYMBOL> --agent
 shumi futures history <SYMBOL> --agent
 shumi unlocks coin <SYMBOL> --agent          # next unlock, size, recipients
+shumi coin onchain <SYMBOL> --agent          # holder concentration, smart-money flow, liquidity
+shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 
 Stocks, ETFs, metals, indices and FX perps: `shumi rwa lookup <SYMBOL> --agent`
@@ -107,6 +109,9 @@ sizes yourself and say that you did.
 ```bash
 shumi market health --agent     # share of coins in UP / HODL / DOWN
 shumi market global --agent     # total cap, BTC dominance
+shumi market fast-moves --agent # what is moving unusually fast now
+shumi market coinbase-premium --asset BTC --agent   # US spot demand read
+shumi market btc-kalman --agent # BTC vs its 50-day Kalman line
 shumi regime active --agent
 shumi sentiment market --agent  # large: use --fields or read the spill file
 shumi brief --agent             # one-screen digest: positions, exits, watch list
@@ -122,6 +127,7 @@ shumi trends fresh --limit 10 --agent                 # newly started trends
 shumi trends stale --limit 10 --agent                 # longest-running trends
 shumi trends aligned --agent                          # trend agrees across timeframes
 shumi category list --agent
+shumi category performance --days 7 --order best --agent
 shumi category coins "<name>" --agent
 shumi narratives --agent
 shumi narratives "<name>" --agent
@@ -170,7 +176,8 @@ which side pays.
 
 ```bash
 shumi search "<query>" --answer --agent
-shumi tweets <handle> --agent
+shumi tweets <handle> --agent                # summary
+shumi tweets <handle> --raw --agent          # the tweets as data (paid lane)
 shumi ask "<question>" --agent
 ```
 
