@@ -62,9 +62,13 @@ export function registerCategoryCommand(program) {
   withSchema(perf, {
     kind: 'object with array',
     fields: {
-      days: 'number — window',
-      categories: 'array<{ name, performance pct over the window, coin count }> — ordered by --order',
+      days: 'number — window', from: 'string — start snapshot day', to: 'string — end snapshot day', view: 'string — sectors | all', order: 'string — best | worst',
+      sectors: 'array<{ name, coins, medianChangePct, weightedChangePct, vsBtcPct, risingShare, todayPct, leaders, laggard }> — view=sectors (default), ordered by --order, cut to --limit',
+      ecosystems: 'array — same row shape, view=sectors',
+      totalSectors: 'number — sectors before --limit',
+      categories: 'array — same row shape, view=all only',
+      benchmarks: '{ BTC, ETH, market } — the same window for comparison',
+      basis: 'string — how the numbers were computed and what was left out',
     },
-    note: 'Field names follow the upstream payload; run with --json for the exact keys.',
   });
 }
