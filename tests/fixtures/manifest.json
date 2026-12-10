@@ -78,9 +78,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "coin onchain",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_coin_onchain",
         "chat": "getCoinOnchainPositioning"
       }
     },
@@ -90,9 +88,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "coin quote-trends",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_coin_quote_trends",
         "chat": "getCoinQuoteTrends"
       }
     },
@@ -124,9 +120,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "market fast-moves",
-        "mcp": {
-          "pending": "surface-parity: MCP get_fast_moves"
-        },
+        "mcp": "get_fast_moves",
         "chat": "getFastMoves"
       }
     },
@@ -157,9 +151,7 @@
       "surfaces": {
         "cli": "market baselines",
         "mcp": "get_prices.baselines",
-        "chat": {
-          "pending": "surface-parity: chat tool in coinrotator-utils"
-        }
+        "chat": "getMarketBaselines"
       }
     },
     {
@@ -168,9 +160,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "market coinbase-premium",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_coinbase_premium",
         "chat": "getCoinbasePremium"
       }
     },
@@ -180,9 +170,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "market btc-kalman",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_btc_kalman50",
         "chat": "getBtcKalman50"
       }
     },
@@ -232,9 +220,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "category performance",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_category_performance",
         "chat": "getCategoryPerformance"
       }
     },
@@ -275,9 +261,7 @@
       "surfaces": {
         "cli": "funding alerts",
         "mcp": "get_funding_alerts",
-        "chat": {
-          "pending": "surface-parity: chat tool in coinrotator-utils"
-        }
+        "chat": "getFundingAlertEvents"
       }
     },
     {
@@ -287,9 +271,7 @@
       "surfaces": {
         "cli": "regime",
         "mcp": "get_regime",
-        "chat": {
-          "pending": "surface-parity: chat tool in coinrotator-utils"
-        }
+        "chat": "getRegime"
       }
     },
     {
@@ -339,9 +321,7 @@
       "surfaces": {
         "cli": "signal-quality",
         "mcp": "get_signal_quality",
-        "chat": {
-          "pending": "surface-parity: chat tool in coinrotator-utils"
-        }
+        "chat": "getSignalQuality"
       }
     },
     {
@@ -386,9 +366,7 @@
       "priceUsdc": "0.05",
       "surfaces": {
         "cli": "tweets --raw",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_recent_tweets",
         "chat": "getRecentTweets"
       }
     },
@@ -488,9 +466,7 @@
       "priceUsdc": "0.005",
       "surfaces": {
         "cli": "rwa screener",
-        "mcp": {
-          "pending": "surface-parity: typed route added 2026-12-10"
-        },
+        "mcp": "get_rwa_screener",
         "chat": "getRWAScreener"
       }
     },
