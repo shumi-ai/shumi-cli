@@ -63,7 +63,7 @@ shumi sentiment coin <SYMBOL> --agent
 shumi regime history <SYMBOL> --agent
 shumi futures history <SYMBOL> --agent
 shumi unlocks coin <SYMBOL> --agent          # next unlock, size, recipients
-shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (dev) wallet, smart-money flow, liquidity
+shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (dev) wallet, contract safety, smart-money flow, liquidity
 shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 
