@@ -152,7 +152,7 @@ export function registerCoinRiskCommand(coinCmd) {
   const onchain = coinCmd
     .command('onchain')
     .argument('<symbol>', 'coin symbol')
-    .description('on-chain positioning: holder concentration, smart-money flow, liquidity')
+    .description('on-chain positioning: holder concentration, creator (dev) wallet, contract safety, smart-money flow, liquidity')
     .option('--chain <chain>', 'chain (ethereum, solana, base, bsc, ...) when the coin has several')
     .option('--address <address>', 'token contract address')
     .option('--coin-id <id>', 'CoinGecko coin id, to pin the coin')
@@ -169,13 +169,17 @@ export function registerCoinRiskCommand(coinCmd) {
   withSchema(onchain, {
     kind: 'object',
     fields: {
-      symbol: 'string',
+      coin: 'object — { id, symbol, name }',
       chain: 'string',
-      holders: 'object — holder concentration (top holders share)',
-      smart_money: 'object — smart-money flow',
-      liquidity: 'object — pool liquidity',
+      address: 'string — token contract',
+      holders: 'object — { count, top10Share, botDegenShare, devTeamShare, freshWalletShare, riskShares: { insiders, bundlers, phishing, label }, creator: { address, status: holding | sold | none_held | null, balance, supplyShare, communityTakeover, priorLaunches, launchCount, serialLauncher } }',
+      walletTags: 'object — counts of smart, renowned, sniper, bundler, fresh, rat-trader and whale wallets',
+      security: 'object — { mintRenounced, freezeRenounced, ownerRenounced, honeypot, contractVerified, blacklist, buyTax, sellTax, liquidityLockedShare, sellBlocked, flags }; null fields were not checked on that chain',
+      kolTraders: 'object — known traders holding or active in the last 24h',
+      pool: 'object — largest pool liquidity and age',
+      provenance: 'object — source, age and status of each input',
     },
-    note: 'Coins without an on-chain token return an unavailable status with a reason. Shares a rate-limited upstream; run with --json for the exact keys.',
+    note: 'Coins without an on-chain token return an unavailable status with a reason. holders.creator says whether the token creator still holds, has sold out (GMGN sell flag) or holds none (none_held: sold or never held); it carries no sale time or amount, and holding can mean it kept a little after selling most. serialLauncher marks a creator with 20+ tokens created (a launch bot). riskShares.phishing is address-poisoning dust, not a rug signal. Shares a rate-limited upstream.',
   });
 
   const quoteTrends = coinCmd
