@@ -172,14 +172,14 @@ export function registerCoinRiskCommand(coinCmd) {
       coin: 'object — { id, symbol, name }',
       chain: 'string',
       address: 'string — token contract',
-      holders: 'object — { count, top10Share, botDegenShare, devTeamShare, freshWalletShare, riskShares: { insiders, bundlers, phishing, label }, creator: { address, status: holding | sold | none_held | null, balance, supplyShare, communityTakeover, priorLaunches, launchCount, serialLauncher } }',
+      holders: 'object — { count, top10Share, botDegenShare, devTeamShare, freshWalletShare, riskShares: { insiders, bundlers, phishing, label }, creator: { address, status: holding | sold | none_held | null, balance, supplyShare, communityTakeover, priorLaunches, launchCount, serialLauncher, sales? (Solana): { complete, saleCount, firstSaleAt, lastSaleAt, largestSale, recentSales, transferOutCount, lastTransferOutAt, largestTransferOut, peakHeldShare, label } } }',
       walletTags: 'object — counts of smart, renowned, sniper, bundler, fresh, rat-trader and whale wallets',
       security: 'object — { mintRenounced, freezeRenounced, ownerRenounced, honeypot, contractVerified, blacklist, buyTax, sellTax, liquidityLockedShare, sellBlocked, flags }; null fields were not checked on that chain',
       kolTraders: 'object — known traders holding or active in the last 24h',
       pool: 'object — largest pool liquidity and age',
       provenance: 'object — source, age and status of each input',
     },
-    note: 'Coins without an on-chain token return an unavailable status with a reason. holders.creator says whether the token creator still holds, has sold out (GMGN sell flag) or holds none (none_held: sold or never held); it carries no sale time or amount, and holding can mean it kept a little after selling most. serialLauncher marks a creator with 20+ tokens created (a launch bot). riskShares.phishing is address-poisoning dust, not a rug signal. Shares a rate-limited upstream.',
+    note: 'Coins without an on-chain token return an unavailable status with a reason. holders.creator says whether the token creator still holds, has sold out (GMGN sell flag) or holds none (none_held: sold or never held); holding can mean it kept a little after selling most. On Solana, creator.sales is the creator wallet\'s own selling read from the chain: when saleCount is above 0, when it sold and each recent sale as a share of total supply (0-1) with the SOL or USD received. Never add sale shares together. A transfer out is tokens that left the wallet with no SOL, USDC or USDT coming back, not a sale. status sold with saleCount 0 means GMGN marks the wallet as sold out but no such sale was found: claim neither. complete false means only the newest transactions were read: say at least. No sales field means sales were not read, never that there were none. serialLauncher marks a creator with 20+ tokens created (a launch bot). riskShares.phishing is address-poisoning dust, not a rug signal. Shares a rate-limited upstream.',
   });
 
   const quoteTrends = coinCmd
