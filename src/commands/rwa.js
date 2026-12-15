@@ -34,19 +34,26 @@ export function registerRwaCommand(program) {
     .option('--venue <venue>', 'builder dex / venue slug (e.g. xyz)')
     .option('--type <type>', 'asset class: equity | etf | commodity | index | fx')
     .option('--level <level>', 'venue (one row per contract) or underlying (one row per asset)')
+    .option('--sort <sort>', 'openInterest (default) | volume | change24h | funding (contracts only)')
+    .option('--order <order>', 'desc (default) | asc')
     .action(typedAction({
       route: 'rwa/screener',
       query: (ctx, opts) => ({
         ...(opts.venue && { venue: opts.venue }),
         ...(opts.type && { type: opts.type }),
         ...(opts.level && { level: opts.level }),
+        ...(opts.sort && { sort: opts.sort }),
+        ...(opts.order && { order: opts.order }),
+        // The server sends 100 rows unless told otherwise, so --top has to reach it.
+        ...(opts.top > 0 && { limit: Math.min(opts.top, 1000) }),
       }),
       spinner: 'rwa screener…',
     }));
   addUniversalFlags(screener);
+  screener.options.find((o) => o.long === '--top').description = 'rows to return (default 100, max 1000)';
   withSchema(screener, {
     kind: 'object with array',
-    fields: { rows: 'array<{ id, symbol, assetType, venue, price, trend, baselines }> — per contract (level=venue) or per asset (level=underlying)' },
+    fields: { count: 'number — all matching rows', returned: 'number — rows sent', rows: 'array<{ id, symbol, assetType, venue, price, trend, baselines }> — per contract (level=venue) or per asset (level=underlying)' },
     note: 'Field names follow the upstream payload; run with --json for the exact keys.',
   });
 

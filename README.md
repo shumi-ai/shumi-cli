@@ -74,7 +74,7 @@ shumi ask "why is HYPE pumping?"
 | `shumi coin onchain <symbol> [--chain] [--address] [--coin-id]` | On-chain positioning: holders, smart money, liquidity |
 | `shumi coin quote-trends <symbol> [--coin-id] [--intervals]` | Trend on the USD, BTC and ETH quote legs |
 | `shumi category performance [--days 7\|14\|30] [--view sectors\|all] [--order best\|worst] [--limit n]` | Category performance ranking |
-| `shumi rwa screener [--venue] [--type] [--level venue\|underlying]` | RWA trend and baseline rows |
+| `shumi rwa screener [--venue] [--type] [--level venue\|underlying] [--sort] [--order] [--top]` | RWA trend and baseline rows: 100 by open interest unless `--top` (max 1000) or `--sort volume\|change24h\|funding` says otherwise |
 | `shumi tweets <handle> --raw` | The recent tweets as typed data (no summary) |
 
 ### NLP queries (free-form, AI-routed)
