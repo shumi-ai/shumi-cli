@@ -231,7 +231,8 @@ const lvNum = (n) => (typeof n === 'number' && Number.isFinite(n) ? String(Numbe
 const isUnavailable = (x) => x?.status === 'unavailable';
 const lvPrice = (x) => (isUnavailable(x) ? null : lvNum(x?.price ?? x));
 
-function planLine(label, plan) {
+/** One trade plan as `label entry … stop … tp … R:R … n/10`; null when there is no plan. */
+export function planLine(label, plan) {
   if (!plan || isUnavailable(plan)) return null;
   const lo = lvNum(plan.entry?.low);
   const hi = lvNum(plan.entry?.high);

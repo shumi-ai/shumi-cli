@@ -68,7 +68,7 @@ shumi ask "why is HYPE pumping?"
 | `shumi regime active\|signals\|history <sym>\|confidence` | Market regime state |
 | `shumi signal-quality` | Sharpe, win rate, sample size for the signal layer |
 | `shumi market prices [--symbols ...] [--baselines]` | Bulk live prices, optional 4h/24h/7d baselines |
-| `shumi market fast-moves` | What is moving unusually fast right now (market flag, sectors, movers) |
+| `shumi market fast-moves [--plans]` | What is moving unusually fast right now (market flag, sectors, movers); `--plans` adds trade plans to the top 3 movers |
 | `shumi market coinbase-premium [--asset BTC\|ETH]` | Coinbase spot vs offshore premium |
 | `shumi market btc-kalman` | Which side of its 50-day Kalman line Bitcoin closed on |
 | `shumi coin onchain <symbol> [--chain] [--address] [--coin-id]` | On-chain positioning: holders, smart money, liquidity |

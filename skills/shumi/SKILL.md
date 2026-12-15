@@ -109,7 +109,7 @@ sizes yourself and say that you did.
 ```bash
 shumi market health --agent     # share of coins in UP / HODL / DOWN
 shumi market global --agent     # total cap, BTC dominance
-shumi market fast-moves --agent # what is moving unusually fast now
+shumi market fast-moves --agent # what is moving unusually fast now (--plans: trade plans for the top 3)
 shumi market coinbase-premium --asset BTC --agent   # US spot demand read
 shumi market btc-kalman --agent # BTC vs its 50-day Kalman line
 shumi regime active --agent
