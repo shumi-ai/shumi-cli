@@ -67,7 +67,7 @@ shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (de
 shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 
-Stocks, ETFs, metals, indices and FX perps: `shumi rwa lookup <SYMBOL> --agent`; screen with `shumi rwa screener --agent` (top 100 by open interest; biggest movers: `--level underlying --sort change24h --top 10`)
+Stocks, ETFs, metals, indices and FX perps: `shumi rwa lookup <SYMBOL> --agent`; screen with `shumi rwa screener --agent` (top 100 by open interest; biggest movers: `--level underlying --sort change24h --top 10`, quote `changePct.b24h`)
 (also `shumi stock` / `shumi commodity`).
 
 ## Workflow 3: check the data before you state it

@@ -34,7 +34,7 @@ export function registerRwaCommand(program) {
     .option('--venue <venue>', 'builder dex / venue slug (e.g. xyz)')
     .option('--type <type>', 'asset class: equity | etf | commodity | index | fx')
     .option('--level <level>', 'venue (one row per contract) or underlying (one row per asset)')
-    .option('--sort <sort>', 'openInterest (default) | volume | change24h | funding (contracts only)')
+    .option('--sort <sort>', 'openInterest (default) | volume | change24h (by changePct.b24h) | funding (not with --level underlying)')
     .option('--order <order>', 'desc (default) | asc')
     .action(typedAction({
       route: 'rwa/screener',
