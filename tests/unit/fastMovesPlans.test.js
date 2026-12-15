@@ -43,7 +43,7 @@ describe('fast-moves human view', () => {
     const plan = { status: 'ok', entry: { low: 1.1, high: 1.2 }, stop: { price: 1 }, take_profit: { price: 1.6 }, rr: 3, conviction: { score: 7 } };
     const out = render({
       status: 'ok', sectors: [],
-      movers: { up: [row('TRAC', 10, { trade: { side: 'long', plan, asOf: '2026-12-14' } }), row('BR', 11)], down: [row('DCR', -5, { trade: { none: 'weak_setup' } })] },
+      movers: { up: [row('TRAC', 10, { trade: { side: 'long', plan, asOf: '2026-12-14T00:00:00.000Z' } }), row('BR', 11)], down: [row('DCR', -5, { trade: { none: 'weak_setup' } })] },
     });
     expect(out).toContain('TRAC');
     expect(out).toContain('long entry 1.1-1.2 stop 1 tp 1.6 R:R 3 7/10  (levels as of 2026-12-14)');

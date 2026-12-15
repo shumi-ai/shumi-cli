@@ -179,7 +179,7 @@ export function tradeLine(trade) {
   if (!trade) return null;
   const line = trade.side && trade.plan ? planLine(trade.side, trade.plan) : null;
   if (!line) return `no trade plan: ${NO_PLAN[trade.none] ?? trade.none ?? 'no data'}`;
-  return line + (trade.asOf ? `  (levels as of ${trade.asOf})` : '') + (trade.thinMarket ? '  (thin market, indicative only)' : '');
+  return line + (trade.asOf ? `  (levels as of ${String(trade.asOf).slice(0, 10)})` : '') + (trade.thinMarket ? '  (thin market, indicative only)' : '');
 }
 
 // The generic view shows one array per object, so it printed the falling coins and hid the rising
