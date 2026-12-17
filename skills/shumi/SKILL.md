@@ -64,6 +64,7 @@ shumi regime history <SYMBOL> --agent
 shumi futures history <SYMBOL> --agent
 shumi unlocks coin <SYMBOL> --agent          # next unlock, size, recipients
 shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (dev) wallet, contract safety, smart-money flow, liquidity
+shumi coin positioning <SYMBOL> --agent      # share of traders long per venue (Binance, Bybit, OKX), now and 24h ago; quote each line with its label, never average
 shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 

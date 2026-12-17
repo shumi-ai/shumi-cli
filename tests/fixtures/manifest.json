@@ -14,6 +14,18 @@
     },
     {
       "method": "GET",
+      "path": "/api/cli/coin/positioning/{symbol}",
+      "priceUsdc": "0.005",
+      "surfaces": {
+        "cli": "coin positioning",
+        "mcp": {
+          "pending": "get_coin_positioning: shumi-ai/shumi-mcp has no PR yet; pxeodev and coinrotatordev cannot push there"
+        },
+        "chat": "getCoinPositioning"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/api/cli/coin/sentiment/{symbol}",
       "priceUsdc": "0.005",
       "surfaces": {
@@ -273,7 +285,9 @@
       "surfaces": {
         "cli": "regime",
         "mcp": "get_regime",
-        "chat": "getRegime"
+        "chat": {
+          "exempt": "engine data is months old (newest regime signal 2026-08-22, validations 2026-04-03); withheld from chat until the engines produce fresh data. Payloads flag it: stale, meta.engine.stale"
+        }
       }
     },
     {
@@ -323,7 +337,9 @@
       "surfaces": {
         "cli": "signal-quality",
         "mcp": "get_signal_quality",
-        "chat": "getSignalQuality"
+        "chat": {
+          "exempt": "engine data is months old (newest regime signal 2026-08-22, validations 2026-04-03); withheld from chat until the engines produce fresh data. Payloads flag it: reliability_tier STALE"
+        }
       }
     },
     {
