@@ -198,7 +198,7 @@ export function registerCoinRiskCommand(coinCmd) {
       status: 'string — ok | partial (some venues failed) | unavailable (every venue failed) | not_listed (no venue lists the contract)',
       symbol: 'string',
       asOf: 'string — ISO time of the newest reading',
-      readings: 'array<{ id, venue, label, longPct, shortPct, asOf, longPct24hAgo, contract }> — one per series; longPct and shortPct in percent units (70.8 = 70.8%); longPct24hAgo is null when no point near 24h earlier; contract is the perp read (e.g. BTCUSDT, 1000PEPEUSDT)',
+      readings: 'array<{ id, venue, label, longPct, shortPct, asOf, longPct24hAgo, contract }> — one per series; longPct and shortPct in percent units (70.8 = 70.8%); longPct24hAgo is null when no point near 24h earlier; contract is the USDT perp read on Binance and Bybit (e.g. BTCUSDT, 1000PEPEUSDT, SHIB1000USDT), and "<SYMBOL> contracts" on OKX, whose figure covers every OKX contract on the coin',
       lines: 'array<string> — one ready-to-quote line per reading, e.g. "BTC long share: 70.8% (Binance, all accounts, 09:59 UTC; 24h ago 68.0%)"',
       unavailable: 'array<{ label, reason }> — series that failed or had no point in the last 30 minutes',
       notListed: 'array<string> — labels whose venue does not list the contract',
@@ -238,7 +238,7 @@ export function renderPositioning(data) {
   const out = [];
   const lines = Array.isArray(d?.lines) ? d.lines : [];
   if (lines.length) out.push(...lines);
-  else if (d?.status === 'not_listed') out.push(`${d.symbol || 'This coin'}: no USDT perp on Binance, Bybit or OKX.`);
+  else if (d?.status === 'not_listed') out.push(`${d.symbol || 'This coin'}: no futures contract on Binance, Bybit or OKX.`);
   else out.push('No positioning readings.');
   const unavailable = (Array.isArray(d?.unavailable) ? d.unavailable : []).map((u) => u?.label).filter(Boolean);
   if (unavailable.length) out.push(`unavailable: ${unavailable.join('; ')}`);

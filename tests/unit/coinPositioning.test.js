@@ -6,8 +6,8 @@ const BODY = {
   symbol: 'BTC',
   asOf: '2026-12-17T09:59:00.000Z',
   readings: [
-    { id: 'binance_global', venue: 'binance', label: 'Binance, all accounts', longPct: 70.8, shortPct: 29.2, asOf: '2026-12-17T09:59:00.000Z', longPct24hAgo: 68.0, contract: 'BTCUSDT' },
-    { id: 'okx_global', venue: 'okx', label: 'OKX, all accounts', longPct: 55.1, shortPct: 44.9, asOf: '2026-12-17T09:55:00.000Z', longPct24hAgo: null, contract: 'BTC-USDT-SWAP' },
+    { id: 'binance_all_accounts', venue: 'Binance', label: 'Binance, all accounts', longPct: 70.8, shortPct: 29.2, asOf: '2026-12-17T09:59:00.000Z', longPct24hAgo: 68.0, contract: 'BTCUSDT' },
+    { id: 'okx_all_accounts', venue: 'OKX', label: 'OKX, all accounts', longPct: 55.1, shortPct: 44.9, asOf: '2026-12-17T09:55:00.000Z', longPct24hAgo: null, contract: 'BTC contracts' },
   ],
   lines: [
     'BTC long share: 70.8% (Binance, all accounts, 09:59 UTC; 24h ago 68.0%)',
@@ -73,7 +73,7 @@ describe('shumi coin positioning', () => {
 
   it('the human view says when no venue lists the coin', () => {
     renderPositioning({ status: 'not_listed', symbol: 'FOO', readings: [], lines: [], unavailable: [], notListed: ['Binance, all accounts', 'OKX, all accounts'] });
-    expect(out).toBe('FOO: no USDT perp on Binance, Bybit or OKX.\n');
+    expect(out).toBe('FOO: no futures contract on Binance, Bybit or OKX.\n');
   });
 
   it('the human view lists labels a venue does not list next to the readings', () => {
