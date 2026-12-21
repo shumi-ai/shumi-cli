@@ -1,6 +1,6 @@
 {
   "name": "shumi",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Shumi — crypto trade intelligence from your terminal",
   "type": "module",
   "bin": {
