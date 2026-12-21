@@ -4,9 +4,10 @@ import { Command } from 'commander';
 const BODY = {
   status: 'partial',
   symbol: 'BTC',
+  summary: 'BTC longs are about normal for the past 30 days on Binance. Binance: 70.8% of accounts long (usually 66.7-76.5%).',
   asOf: '2026-12-17T09:59:00.000Z',
   readings: [
-    { id: 'binance_all_accounts', venue: 'Binance', label: 'Binance, all accounts', longPct: 70.8, shortPct: 29.2, asOf: '2026-12-17T09:59:00.000Z', longPct24hAgo: 68.0, contract: 'BTCUSDT' },
+    { id: 'binance_all_accounts', venue: 'Binance', label: 'Binance, all accounts', longPct: 70.8, shortPct: 29.2, asOf: '2026-12-17T09:59:00.000Z', longPct24hAgo: 68.0, contract: 'BTCUSDT', usual: { low: 66.7, high: 76.5, days: 30 }, vsUsual: 'normal' },
     { id: 'okx_all_accounts', venue: 'OKX', label: 'OKX, all accounts', longPct: 55.1, shortPct: 44.9, asOf: '2026-12-17T09:55:00.000Z', longPct24hAgo: null, contract: 'BTC contracts' },
   ],
   lines: [
@@ -61,14 +62,22 @@ describe('shumi coin positioning', () => {
     expect(env.data).toEqual(BODY);
   });
 
-  it('the human view prints the lines and names the unavailable labels', () => {
+  it('the human view leads with the summary, then one row per reading', () => {
     renderPositioning(BODY);
     expect(out).toBe(
-      'BTC long share: 70.8% (Binance, all accounts, 09:59 UTC; 24h ago 68.0%)\n' +
-      'BTC long share: 55.1% (OKX, all accounts, 09:55 UTC)\n' +
+      'BTC longs are about normal for the past 30 days on Binance. Binance: 70.8% of accounts long (usually 66.7-76.5%).\n' +
+      '\n' +
+      '                       Long now  24h ago  Usual, 30 days\n' +
+      'Binance, all accounts     70.8%    68.0%      66.7-76.5%\n' +
+      'OKX, all accounts         55.1%        -               -\n' +
       'unavailable: Bybit, all accounts\n',
     );
     expect(out).not.toContain('HTTP 403');
+  });
+
+  it('--coin-id pins the coin', async () => {
+    await run('coin', 'positioning', 'TON', '--coin-id', 'the-open-network', '--json');
+    expect(calls).toEqual([{ route: 'coin/positioning/TON', query: { coinId: 'the-open-network' } }]);
   });
 
   it('the human view says when no venue lists the coin', () => {
@@ -86,6 +95,6 @@ describe('shumi coin positioning', () => {
     registerCoinCommand(program);
     const coin = buildManifest(program).commands.find((c) => c.name === 'coin');
     const fields = coin.subcommands.find((c) => c.name === 'positioning').output.fields;
-    expect(Object.keys(fields).sort()).toEqual(['asOf', 'howToUse', 'lines', 'notListed', 'readings', 'status', 'symbol', 'unavailable']);
+    expect(Object.keys(fields).sort()).toEqual(['asOf', 'howToUse', 'lines', 'notListed', 'otherAsset', 'readings', 'status', 'summary', 'symbol', 'unavailable']);
   });
 });
