@@ -197,7 +197,7 @@ export function registerCoinRiskCommand(coinCmd) {
   withSchema(positioning, {
     kind: 'object',
     fields: {
-      status: 'string — ok | partial (some venues failed) | unavailable (every venue failed) | not_listed (no venue lists the contract)',
+      status: 'string — ok | partial (some venues failed) | unavailable (every venue failed) | not_listed (no venue has a perp for this coin; when otherAsset is not empty, the perps on this ticker belong to another coin)',
       symbol: 'string',
       summary: 'string — the answer in words: how each venue compares with its own past 30 days, then the figures',
       asOf: 'string — ISO time of the newest reading',
@@ -205,7 +205,7 @@ export function registerCoinRiskCommand(coinCmd) {
       lines: 'array<string> — one ready-to-quote line per reading, e.g. "BTC long share: 70.8% (Binance, all accounts, 09:59 UTC; 24h ago 68.0%)"',
       unavailable: 'array<{ label, reason }> — series that failed or had no point in the last 30 minutes',
       notListed: 'array<string> — labels whose venue does not list the contract',
-      otherAsset: 'array<{ venue, note }> — venues whose perp on this ticker is another coin',
+      otherAsset: 'array<{ venue, venuePrice, coinPrice, note }> — venues whose perp on this ticker is another coin',
       howToUse: 'string — how to quote the lines',
     },
     note: "Labels: 'Binance, all accounts', 'Binance, top traders by account', 'Binance, top traders by position size', 'Bybit, all accounts', 'OKX, all accounts'. The label says what is counted: all accounts counts accounts, top traders by position size weighs positions. Lead with summary. Most accounts are long most of the time, so never call a coin crowded from longPct alone. Never average across venues or labels. A share of accounts long says nothing about which side pays funding.",
@@ -241,22 +241,26 @@ export function renderPositioning(data) {
   const d = data?.data && !Array.isArray(data.data) && data.data.status ? data.data : data;
   const out = [];
   const readings = Array.isArray(d?.readings) ? d.readings : [];
+  const others = (Array.isArray(d?.otherAsset) ? d.otherAsset : []).map((o) => o?.note).filter(Boolean);
   if (readings.length) {
     if (d.summary) out.push(d.summary, '');
     const pct = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : '-');
+    // A new perp has fewer than 30 days; the summary names the same number.
+    const days = readings.map((r) => r.usual?.days).filter(Number.isFinite);
     const rows = [
-      ['', 'Long now', '24h ago', 'Usual, 30 days'],
+      ['', 'Long now', '24h ago', days.length ? `Usual, ${Math.min(...days)} days` : 'Usual'],
       ...readings.map((r) => [r.label, pct(r.longPct), pct(r.longPct24hAgo), r.usual ? `${r.usual.low.toFixed(1)}-${r.usual.high.toFixed(1)}%` : '-']),
     ];
     const widths = rows[0].map((_, i) => Math.max(...rows.map((row) => row[i].length)));
     for (const row of rows) out.push(row.map((c, i) => (i ? c.padStart(widths[i]) : c.padEnd(widths[i]))).join('  '));
-  } else if (d?.status === 'not_listed') out.push(`${d.symbol || 'This coin'}: no futures contract on Binance, Bybit or OKX.`);
+  } else if (others.length) out.push(`${d.symbol || 'This coin'}: no long share for this coin.`);
+  else if (d?.status === 'not_listed') out.push(`${d.symbol || 'This coin'}: no futures contract on Binance, Bybit or OKX.`);
   else out.push('No positioning readings.');
   const unavailable = (Array.isArray(d?.unavailable) ? d.unavailable : []).map((u) => u?.label).filter(Boolean);
   if (unavailable.length) out.push(`unavailable: ${unavailable.join('; ')}`);
   const notListed = Array.isArray(d?.notListed) ? d.notListed.filter(Boolean) : [];
   if (notListed.length && readings.length) out.push(`not listed: ${notListed.join('; ')}`);
-  for (const o of Array.isArray(d?.otherAsset) ? d.otherAsset : []) if (o?.note) out.push(o.note);
+  out.push(...others);
   process.stdout.write(out.join('\n') + '\n');
 }
 

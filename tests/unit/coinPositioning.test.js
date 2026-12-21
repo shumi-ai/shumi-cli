@@ -85,6 +85,17 @@ describe('shumi coin positioning', () => {
     expect(out).toBe('FOO: no futures contract on Binance, Bybit or OKX.\n');
   });
 
+  it('perps that belong to another coin are not called missing', () => {
+    const note = "Binance's FOO perp trades at $5 and this coin at $0.01, so that perp is another asset and gives no long share.";
+    renderPositioning({ status: 'not_listed', symbol: 'FOO', readings: [], lines: [], unavailable: [], notListed: [], otherAsset: [{ venue: 'Binance', note }] });
+    expect(out).toBe(`FOO: no long share for this coin.\n${note}\n`);
+  });
+
+  it('a new perp names how many days its range covers', () => {
+    renderPositioning({ ...BODY, readings: BODY.readings.map((r) => (r.usual ? { ...r, usual: { ...r.usual, days: 17 } } : r)) });
+    expect(out).toContain('Usual, 17 days');
+  });
+
   it('the human view lists labels a venue does not list next to the readings', () => {
     renderPositioning({ ...BODY, status: 'ok', unavailable: [], notListed: ['Bybit, all accounts'] });
     expect(out).toContain('not listed: Bybit, all accounts\n');
