@@ -182,6 +182,35 @@ export function registerCoinRiskCommand(coinCmd) {
     note: 'Coins without an on-chain token return an unavailable status with a reason. holders.creator says whether the token creator still holds, has sold out (GMGN sell flag) or holds none (none_held: sold or never held); holding can mean it kept a little after selling most. On Solana, creator.sales is the creator wallet\'s own selling read from the chain: when saleCount is above 0, when it sold and each recent sale as a share of total supply (0-1) with the SOL or USD received. Never add sale shares together. A transfer out is tokens that left the wallet with no SOL, USDC or USDT coming back, not a sale. status sold with saleCount 0 means GMGN marks the wallet as sold out but no such sale was found: claim neither. complete false means only the newest transactions were read: say at least. No sales field means sales were not read, never that there were none. serialLauncher marks a creator with 20+ tokens created (a launch bot). riskShares.phishing is address-poisoning dust, not a rug signal. Shares a rate-limited upstream.',
   });
 
+  const positioning = coinCmd
+    .command('positioning')
+    .argument('<symbol>', 'coin symbol')
+    .description("are longs crowded? share of accounts long on Binance, Bybit and OKX, against the coin's usual 30-day range")
+    .option('--coin-id <id>', 'CoinGecko coin id, to pin the coin when a ticker is shared')
+    .action(typedAction({
+      route: (ctx) => `coin/positioning/${encodeURIComponent(ctx.args[0])}`,
+      query: (ctx, opts) => ({ ...(opts.coinId && { coinId: opts.coinId }) }),
+      spinner: (ctx) => `positioning for ${ctx.args[0]}…`,
+      human: renderPositioning,
+    }));
+  addUniversalFlags(positioning);
+  withSchema(positioning, {
+    kind: 'object',
+    fields: {
+      status: 'string — ok | partial (some venues failed) | unavailable (every venue failed) | not_listed (no venue has a perp for this coin; when otherAsset is not empty, the perps on this ticker belong to another coin)',
+      symbol: 'string',
+      summary: 'string — the answer in words: how each venue compares with its own past 30 days, then the figures',
+      asOf: 'string — ISO time of the newest reading',
+      readings: 'array<{ id, venue, label, longPct, shortPct, asOf, longPct24hAgo, contract, usual?, vsUsual? }> — one per series; longPct and shortPct in percent units (70.8 = 70.8%); longPct24hAgo is null when no point near 24h earlier; contract is the USDT perp read on Binance and Bybit (e.g. BTCUSDT, 1000PEPEUSDT, SHIB1000USDT), and "<SYMBOL> contracts" on OKX, whose figure covers every OKX contract on the coin; usual is { low, high, days }, where this long share sat for 80% of the past 30 days, and vsUsual is higher | normal | lower (higher or lower only at 2 or more points outside usual); Binance all accounts, Binance top traders by position size and Bybit carry them',
+      lines: 'array<string> — one ready-to-quote line per reading, e.g. "BTC long share: 70.8% (Binance, all accounts, 09:59 UTC; 24h ago 68.0%)"',
+      unavailable: 'array<{ label, reason }> — series that failed or had no point in the last 30 minutes',
+      notListed: 'array<string> — labels whose venue does not list the contract',
+      otherAsset: 'array<{ venue, venuePrice, coinPrice, note }> — venues whose perp on this ticker is another coin',
+      howToUse: 'string — how to quote the lines',
+    },
+    note: "Labels: 'Binance, all accounts', 'Binance, top traders by account', 'Binance, top traders by position size', 'Bybit, all accounts', 'OKX, all accounts'. The label says what is counted: all accounts counts accounts, top traders by position size weighs positions. Lead with summary. Most accounts are long most of the time, so never call a coin crowded from longPct alone. Never average across venues or labels. A share of accounts long says nothing about which side pays funding.",
+  });
+
   const quoteTrends = coinCmd
     .command('quote-trends')
     .argument('<symbol>', 'coin symbol')
@@ -205,6 +234,34 @@ export function registerCoinRiskCommand(coinCmd) {
     },
     note: 'Field names follow the upstream payload; run with --json for the exact keys.',
   });
+}
+
+/** Human view of coin positioning: the answer in words, then one row per reading. */
+export function renderPositioning(data) {
+  const d = data?.data && !Array.isArray(data.data) && data.data.status ? data.data : data;
+  const out = [];
+  const readings = Array.isArray(d?.readings) ? d.readings : [];
+  const others = (Array.isArray(d?.otherAsset) ? d.otherAsset : []).map((o) => o?.note).filter(Boolean);
+  if (readings.length) {
+    if (d.summary) out.push(d.summary, '');
+    const pct = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}%` : '-');
+    // A new perp has fewer than 30 days; the summary names the same number.
+    const days = readings.map((r) => r.usual?.days).filter(Number.isFinite);
+    const rows = [
+      ['', 'Long now', '24h ago', days.length ? `Usual, ${Math.min(...days)} days` : 'Usual'],
+      ...readings.map((r) => [r.label, pct(r.longPct), pct(r.longPct24hAgo), r.usual ? `${r.usual.low.toFixed(1)}-${r.usual.high.toFixed(1)}%` : '-']),
+    ];
+    const widths = rows[0].map((_, i) => Math.max(...rows.map((row) => row[i].length)));
+    for (const row of rows) out.push(row.map((c, i) => (i ? c.padStart(widths[i]) : c.padEnd(widths[i]))).join('  '));
+  } else if (others.length) out.push(`${d.symbol || 'This coin'}: no long share for this coin.`);
+  else if (d?.status === 'not_listed') out.push(`${d.symbol || 'This coin'}: no futures contract on Binance, Bybit or OKX.`);
+  else out.push('No positioning readings.');
+  const unavailable = (Array.isArray(d?.unavailable) ? d.unavailable : []).map((u) => u?.label).filter(Boolean);
+  if (unavailable.length) out.push(`unavailable: ${unavailable.join('; ')}`);
+  const notListed = Array.isArray(d?.notListed) ? d.notListed.filter(Boolean) : [];
+  if (notListed.length && readings.length) out.push(`not listed: ${notListed.join('; ')}`);
+  out.push(...others);
+  process.stdout.write(out.join('\n') + '\n');
 }
 
 export function renderSingleRisk(envelope) {

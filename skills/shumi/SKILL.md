@@ -64,6 +64,7 @@ shumi regime history <SYMBOL> --agent
 shumi futures history <SYMBOL> --agent
 shumi unlocks coin <SYMBOL> --agent          # next unlock, size, recipients
 shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (dev) wallet, contract safety, smart-money flow, liquidity
+shumi coin positioning <SYMBOL> --agent      # are longs crowded? lead with summary; a high long share alone is normal; never average venues
 shumi coin quote-trends <SYMBOL> --agent     # trend on the USD, BTC and ETH legs
 ```
 

@@ -72,6 +72,7 @@ shumi ask "why is HYPE pumping?"
 | `shumi market coinbase-premium [--asset BTC\|ETH]` | Coinbase spot vs offshore premium |
 | `shumi market btc-kalman` | Which side of its 50-day Kalman line Bitcoin closed on |
 | `shumi coin onchain <symbol> [--chain] [--address] [--coin-id]` | On-chain positioning: holders, smart money, liquidity |
+| `shumi coin positioning <symbol> [--coin-id]` | Are longs crowded? Share of accounts long on Binance, Bybit and OKX, against the coin's usual 30-day range |
 | `shumi coin quote-trends <symbol> [--coin-id] [--intervals]` | Trend on the USD, BTC and ETH quote legs |
 | `shumi category performance [--days 7\|14\|30] [--view sectors\|all] [--order best\|worst] [--limit n]` | Category performance ranking |
 | `shumi rwa screener [--venue] [--type] [--level venue\|underlying] [--sort] [--order] [--top]` | RWA trend and baseline rows: 100 by open interest unless `--top` (max 1000) or `--sort volume\|change24h\|funding` says otherwise |
