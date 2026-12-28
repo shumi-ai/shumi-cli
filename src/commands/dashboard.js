@@ -81,7 +81,7 @@ export function registerDashboardAction(program) {
       const [pricesRes, fundingRes, regimeRes, sentimentRes, tierRes] = await Promise.allSettled([
         apiGet('market/prices', { symbols: 'BTC,ETH,SOL' }),
         apiGet('funding/momentum'),
-        apiGet('regime', { action: 'active' }),
+        apiGet('regime', { action: 'market' }),
         apiGet('sentiment', { action: 'market' }),
         apiGet('billing/tier'),
       ]);
@@ -116,7 +116,7 @@ export function registerDashboardSchema(program) {
     fields: {
       prices: 'object — { bitcoin, ethereum, solana } each with price/source/ts',
       funding: 'object — market funding momentum {market, distribution, assets}',
-      regime: 'object — { positions[], meta }',
+      regime: 'object — current market regime { summary, state, upPct, dominant, days, since, asOf, stale }',
       sentiment: 'object — market sentiment summary',
       tier: 'object — { tier, source, expiresAt }',
     },
@@ -153,10 +153,10 @@ function renderHuman(d) {
   }
 
   // Regime block
-  if (d.regime?.positions) {
+  if (d.regime?.summary) {
     process.stdout.write('\n');
     process.stdout.write(chalk.dim('  REGIME') + '\n');
-    process.stdout.write(`  ${d.regime.positions.length} active position(s) market-wide\n`);
+    process.stdout.write(`  ${d.regime.summary}\n`);
   }
 
   // Sentiment block — show top 3 by recency from data array

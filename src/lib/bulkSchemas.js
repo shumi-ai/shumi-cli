@@ -59,7 +59,8 @@ const SCHEMAS = {
   'scan':                  { kind: 'array', fields: { '_item': 'string|object — coin name; with any other --sort a row is { name, <sort value> } (change_24h_pct / change_7d_pct for the change sorts)' }, note: 'filters: --trend, --category, --mcap-min/max, --exchange, --limit; sort: --sort marketCap|change24h|change7d|streak|price, --order asc|desc (movers: --sort change24h)' },
 
   // Regime
-  'regime':                { kind: 'object', fields: { positions: 'array of {symbol, regime, conviction, ...}', meta: 'object' }, note: 'default action=active; see subcommands' },
+  'regime':                { kind: 'object', fields: { summary: 'string', state: 'REKT|Bleeding|Chop|Pumping|Altseason', upPct: 'number, share of the top 1,000 coins in a daily uptrend', dominant: 'UP|DOWN', days: 'number', since: 'YYYY-MM-DD', asOf: 'YYYY-MM-DD', stale: 'boolean' }, note: 'default subcommand is market; the other subcommands read the closed log of a retired engine' },
+  'regime.market':         { kind: 'object', fields: { summary: 'string', state: 'string', upPct: 'number', dominant: 'UP|DOWN', days: 'number', since: 'YYYY-MM-DD', asOf: 'YYYY-MM-DD', stale: 'boolean' } },
   'regime.active':         { kind: 'object', fields: { positions: 'array of active regime positions', meta: 'object' } },
   'regime.signals':        { kind: 'object', fields: { signals: 'array', meta: 'object' } },
   'regime.confidence':     { kind: 'object', fields: { source: 'string', generated: 'ISO timestamp', summary: 'object', coins: 'array — { symbol, regime, confidence }' } },
