@@ -60,7 +60,6 @@ Only `shumi ask` has a free query without login. Every typed command needs
 shumi coin risk <SYMBOL> --agent             # price, funding, OI, trend, sentiment, BTC correlation, levels
 shumi funding momentum --symbol <SYMBOL> --agent
 shumi sentiment coin <SYMBOL> --agent
-shumi regime history <SYMBOL> --agent
 shumi futures history <SYMBOL> --agent
 shumi unlocks coin <SYMBOL> --agent          # next unlock, size, recipients
 shumi coin onchain <SYMBOL> --agent          # holder concentration, creator (dev) wallet, contract safety, smart-money flow, liquidity
@@ -113,7 +112,7 @@ shumi market global --agent     # total cap, BTC dominance
 shumi market fast-moves --agent # what is moving unusually fast now (--plans: trade plans for the top 3)
 shumi market coinbase-premium --asset BTC --agent   # US spot demand read
 shumi market btc-kalman --agent # BTC vs its 50-day Kalman line
-shumi regime active --agent
+shumi regime --agent
 shumi sentiment market --agent  # large: use --fields or read the spill file
 shumi brief --agent             # one-screen digest: positions, exits, watch list
 ```

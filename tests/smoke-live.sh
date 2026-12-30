@@ -153,6 +153,7 @@ echo "── Funding / Regime / Futures ─────────────�
 run_check "funding momentum"        envelope   shumi funding momentum --json
 run_check "funding momentum/symbol" envelope   shumi funding momentum --symbol "$SMOKE_SYMBOL" --json
 run_check "funding alerts"          envelope   shumi funding alerts --json
+run_check "regime"                  envelope   shumi regime --json
 run_check "regime active"           envelope   shumi regime active --json
 run_check "futures state"           envelope   shumi futures state --json
 run_check "walkforward signals"     envelope   shumi walkforward signals --json
