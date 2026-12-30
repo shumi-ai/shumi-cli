@@ -13,8 +13,9 @@ import { regimeLine } from '../lib/regimeLine.js';
  *
  * Fan-out (parallel, skip-on-fail like `dashboard`): market regime +
  * walkforward positions (open) + walkforward outcomes (closed) + futures
- * state (pending signals). Any section that fails is simply omitted; the
- * brief never blocks on one bad upstream.
+ * state (pending signals). A section that fails says so, because "none" would
+ * read as an answer; the brief never blocks on one bad upstream. When every
+ * source fails (an expired login, no network) the command fails with that error.
  *
  * Typed surface, so it needs auth. Anon callers get a clear login hint
  * instead of a wall of AUTH_REQUIRED errors.
@@ -26,6 +27,7 @@ import { regimeLine } from '../lib/regimeLine.js';
  *   futures/state     → { signals:[{asset,direction,regime,conviction,signalType,resolvedAt,lastSeenAt}], meta }
  */
 const WATCH_FRESH_DAYS = 7; // a signal not seen for longer is no longer something to watch
+const NOT_LOADED = chalk.yellow('could not load');
 
 export function registerBriefCommand(program) {
   program
@@ -58,13 +60,20 @@ export function registerBriefCommand(program) {
         ]);
         sp.stop();
 
+        const results = [regimeRes, wfPosRes, wfOutRes, futRes];
+        if (results.every((r) => r.status === 'rejected')) throw regimeRes.reason;
+
+        // null = could not load, [] = loaded and empty.
+        const body = (r) => (r.status === 'fulfilled' ? r.value.data : null);
+        const list = (v) => (Array.isArray(v) ? v : null);
         const data = {
-          regime: regimeRes.status === 'fulfilled' ? (regimeRes.value.data ?? null) : null,
-          walkforwardPositions: wfPosRes.status === 'fulfilled' ? (wfPosRes.value.data?.positions ?? []) : null,
-          outcomes: wfOutRes.status === 'fulfilled' ? (wfOutRes.value.data?.outcomes ?? []) : null,
-          outcomesSummary: wfOutRes.status === 'fulfilled' ? (wfOutRes.value.data?.summary ?? null) : null,
-          watch: futRes.status === 'fulfilled' ? (futRes.value.data?.signals ?? []) : null,
+          regime: body(regimeRes) ?? null,
+          walkforwardPositions: list(body(wfPosRes)?.positions),
+          outcomes: list(body(wfOutRes)?.outcomes),
+          outcomesSummary: body(wfOutRes)?.summary ?? null,
+          watch: list(body(futRes)?.signals),
         };
+        data.failed = ['regime', 'walkforwardPositions', 'outcomes', 'watch'].filter((k) => data[k] === null);
 
         if (mode.json) {
           renderOk({ schemaVersion: 1, data, meta: { ts: new Date().toISOString(), route: 'brief' } }, opts);
@@ -88,6 +97,7 @@ export function registerBriefSchema(program) {
       outcomes: 'array — recently closed trades [{symbol,direction,returnPct,holdDays,exitReason,exitDate}]',
       outcomesSummary: 'object — { total, wins, losses, winRate }',
       watch: 'array — unresolved and past futures signals [{asset,direction,regime,conviction,signalType,lastSeenAt,resolvedAt}]; check lastSeenAt, old ones are included',
+      failed: 'array — names of the fields above that could not be loaded; those are null, an empty array means nothing to show',
     },
   });
 }
@@ -100,27 +110,25 @@ function renderHuman(d, limits) {
   out(chalk.bold('  shumi brief') + chalk.dim(' · ' + ts) + '\n');
   out(chalk.dim('  ' + '─'.repeat(58)) + '\n');
 
-  if (d.regime?.summary) {
-    out('\n');
-    out('  ' + chalk.dim('REGIME   ') + regimeLine(d.regime) + '\n');
-  }
+  out('\n');
+  out('  ' + chalk.dim('REGIME   ') + (d.regime?.summary ? regimeLine(d.regime) : NOT_LOADED) + '\n');
 
   // SUMMARY line — counts only: no win rate, a handful of closed trades proves nothing
   const openPositions = d.walkforwardPositions ?? [];
   const { fresh: watchActive, newest: watchNewest } = splitWatch(d.watch);
   const sum = d.outcomesSummary;
+  // Only what loaded is counted: "0 open" for a failed source would be a false reading.
+  const counts = [
+    d.walkforwardPositions && `${chalk.bold(openPositions.length)} open`,
+    d.watch && `${chalk.bold(watchActive.length)} watching`,
+    sum && `${sum.total ?? '?'} closed`,
+  ].filter(Boolean);
   out('\n');
-  out(
-    '  ' +
-      chalk.dim('SUMMARY  ') +
-      `${chalk.bold(openPositions.length)} open · ${chalk.bold(watchActive.length)} watching` +
-      (sum ? ` · ${sum.total ?? '?'} closed` : '') +
-      '\n'
-  );
+  out('  ' + chalk.dim('SUMMARY  ') + (counts.join(' · ') || NOT_LOADED) + '\n');
 
   // POSITIONS — open, with entry→current and computed P&L%
   out('\n');
-  out(chalk.dim('  📍 POSITIONS') + (openPositions.length ? '' : chalk.dim('  (none)')) + '\n');
+  out(chalk.dim('  📍 POSITIONS') + emptyNote(d.walkforwardPositions, openPositions) + '\n');
   for (const p of openPositions) {
     out('  ' + positionLine(p) + '\n');
   }
@@ -128,7 +136,7 @@ function renderHuman(d, limits) {
   // EXITS — recent closed trades
   const exits = (d.outcomes ?? []).slice().sort(byExitDateDesc).slice(0, limits.exits);
   out('\n');
-  out(chalk.dim('  ⚠ RECENT EXITS') + (exits.length ? '' : chalk.dim('  (none)')) + '\n');
+  out(chalk.dim('  ⚠ RECENT EXITS') + emptyNote(d.outcomes, exits) + '\n');
   for (const e of exits) {
     out('  ' + exitLine(e) + '\n');
   }
@@ -136,7 +144,7 @@ function renderHuman(d, limits) {
   // WATCH — pending signals
   const watch = watchActive.slice(0, limits.watch);
   out('\n');
-  out(chalk.dim('  🔮 WATCH') + (watch.length ? '' : chalk.dim(watchNewest ? `  (none seen in the last ${WATCH_FRESH_DAYS} days; newest was ${watchNewest})` : '  (none)')) + '\n');
+  out(chalk.dim('  🔮 WATCH') + emptyNote(d.watch, watch, watchNewest ? `none seen in the last ${WATCH_FRESH_DAYS} days; newest was ${watchNewest}` : 'none') + '\n');
   for (const w of watch) {
     out('  ' + watchLine(w) + '\n');
   }
@@ -144,6 +152,12 @@ function renderHuman(d, limits) {
   out('\n');
   out(chalk.dim('  ' + '─'.repeat(58)) + '\n');
   out('  ' + chalk.dim('signal entries, not portfolio instructions · shumi signal <sym> for detail') + '\n\n');
+}
+
+// What follows a section title that has no rows: nothing to show, or a source that failed.
+function emptyNote(loaded, rows, none = 'none') {
+  if (loaded === null) return '  ' + NOT_LOADED;
+  return rows.length ? '' : chalk.dim(`  (${none})`);
 }
 
 function positionLine(p) {
@@ -238,4 +252,4 @@ function out(s) {
 }
 
 // Exposed for unit tests. Not part of the public CLI surface.
-export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch };
+export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch, renderHuman };
