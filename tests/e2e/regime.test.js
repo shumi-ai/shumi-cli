@@ -12,7 +12,7 @@ beforeAll(async () => {
   server = createServer((req, res) => {
     asked.push(req.url);
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ schemaVersion: 1, data: { summary: 'Chop: 57.4% of coins.', state: 'Chop', stale: false } }));
+    res.end(JSON.stringify({ schemaVersion: 1, data: { summary: 'The two disagree.', agree: false, stale: false } }));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   env = { SHUMI_API_URL: `http://127.0.0.1:${server.address().port}`, SHUMI_TOKEN: 'shumi_sk_test.x', SHUMI_TELEMETRY: '0' };
@@ -31,7 +31,7 @@ describe('shumi regime', () => {
     for (const args of [['regime'], ['regime', 'market']]) {
       const { action, body } = await actionFor(args);
       expect(action).toBe('market');
-      expect(body.data.state).toBe('Chop');
+      expect(body.data.agree).toBe(false);
     }
   });
 

@@ -116,7 +116,7 @@ export function registerDashboardSchema(program) {
     fields: {
       prices: 'object — { bitcoin, ethereum, solana } each with price/source/ts',
       funding: 'object — market funding momentum {market, distribution, assets}',
-      regime: 'object — current market regime { summary, state, upPct, dominant, days, since, asOf, stale }',
+      regime: 'object — current market regime { summary, agree, bitcoin, breadth, asOf, stale }',
       sentiment: 'object — market sentiment summary',
       tier: 'object — { tier, source, expiresAt }',
     },

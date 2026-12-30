@@ -48,7 +48,7 @@ shumi login
 # Typed data — deterministic, scriptable
 shumi coin risk BTC                       # bundled risk context
 shumi funding momentum --symbol BTC       # perpetual funding momentum
-shumi regime                              # current market regime (Shumi Pulse)
+shumi regime                              # current market regime
 shumi signal-quality                      # Sharpe / win-rate envelope
 shumi market prices --symbols BTC,ETH,SOL # bulk live prices
 shumi billing tier                        # your entitlement
@@ -65,7 +65,7 @@ shumi ask "why is HYPE pumping?"
 |---|---|
 | `shumi coin risk <symbol>` | Bundled risk context (price, funding, trend, sentiment, BTC correlation, price levels and trade plans in `levels`) |
 | `shumi funding momentum [--symbol X]` | Funding-rate momentum, market-wide or per coin |
-| `shumi regime` | Current market regime from Shumi Pulse. `active`, `signals`, `history <sym>` and `confidence` read the closed log of a retired engine |
+| `shumi regime` | Current market regime: Bitcoin against its 50-day trend line, the share of coins in an uptrend, and whether the two agree. `active`, `signals`, `history <sym>` and `confidence` read the closed log of a retired engine |
 | `shumi signal-quality` | Sharpe, win rate, sample size for the signal layer |
 | `shumi market prices [--symbols ...] [--baselines]` | Bulk live prices, optional 4h/24h/7d baselines |
 | `shumi market fast-moves [--plans]` | What is moving unusually fast right now (market flag, sectors, movers); `--plans` adds trade plans to the top 3 movers |

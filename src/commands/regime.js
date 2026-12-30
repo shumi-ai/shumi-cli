@@ -5,11 +5,11 @@ import { smartFormat } from '../lib/smartFormat.js';
 export function registerRegimeCommand(program) {
   const regime = program
     .command('regime')
-    .description('the current market regime from Shumi Pulse');
+    .description('the current market regime');
 
   regime
     .command('market', { isDefault: true })
-    .description('share of the top 1,000 coins in a daily uptrend, its state and how long it has held (default)')
+    .description('Bitcoin against its 50-day trend line, the share of coins in an uptrend, and whether the two agree (default)')
     .action(action('market', (d, chalk, opts) => (d?.summary ? process.stdout.write(d.summary + '\n') : smartFormat(d, chalk, opts))));
 
   regime
