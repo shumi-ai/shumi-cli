@@ -31,7 +31,7 @@ import { base } from 'viem/chains';
 import { x402Client } from '@x402/core/client';
 import { ExactEvmScheme } from '@x402/evm';
 import { ExactEvmSchemeV1 } from '@x402/evm/v1';
-import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta } from './x402-chains.js';
+import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta, KNOWN_ASSETS } from './x402-chains.js';
 
 const CONFIG_DIR = join(homedir(), '.shumi');
 const KEYSTORE_PATH = join(CONFIG_DIR, 'wallet.json');
@@ -225,6 +225,18 @@ export function buildWalletClient(privateKey) {
 }
 
 /**
+ * Since 2.35 the package has spend limits of its own: $1 a payment, and only
+ * tokens it lists. x402-client.js already checks the price against the user's
+ * ceiling (SHUMI_MAX_PRICE_USDC) and daily cap, so the $1 limit would only block
+ * someone who raised theirs. The token list is ours, KNOWN_ASSETS.
+ */
+const SPEND_CONTROLS = {
+  maxAmountPerPayment: false,
+  allowedAssets: Object.entries(KNOWN_ASSETS).flatMap(([chainId, assets]) =>
+    Object.keys(assets).map((asset) => ({ network: `eip155:${chainId}`, asset }))),
+};
+
+/**
  * Build the x402 payment client for a private key.
  *
  * Two registrations, because our server speaks both dialects at once and a
@@ -243,6 +255,7 @@ export function buildWalletClient(privateKey) {
 export function createPaymentClient(privateKey) {
   const account = privateKeyToAccount(privateKey);
   return new x402Client()
+    .setSpendControls(SPEND_CONTROLS)
     .register('eip155:*', new ExactEvmScheme(account))
     .registerV1('base', new ExactEvmSchemeV1(account));
 }
