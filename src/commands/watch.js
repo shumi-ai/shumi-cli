@@ -4,6 +4,7 @@ import { ApiError } from '../lib/api-client.js';
 import { renderErr, resolveMode } from '../lib/output.js';
 import { withSchema } from '../lib/schema.js';
 import { formatPercentUnits } from './funding.js';
+import { regimeLine } from '../lib/regimeLine.js';
 
 const STREAMS = ['funding', 'regime', 'sentiment'];
 
@@ -130,7 +131,8 @@ function renderEvent(evt, mode, stream) {
     case 'event': {
       const ts = new Date(evt.meta?.ts || Date.now()).toISOString().slice(11, 19);
       const tick = evt.meta?.tick ?? '?';
-      const age = evt.meta?.data_age_seconds !== undefined ? ` ${chalk.dim('(' + evt.meta.data_age_seconds + 's old)')}` : '';
+      // The regime is a daily reading: its line says when it is stale, so seconds add nothing.
+      const age = stream !== 'regime' && evt.meta?.data_age_seconds !== undefined ? ` ${chalk.dim('(' + evt.meta.data_age_seconds + 's old)')}` : '';
       const summary = summarizeEvent(evt.data, stream);
       process.stdout.write(`${chalk.dim(ts)}  ${chalk.cyan('#' + tick)}  ${summary}${age}\n`);
       break;
@@ -153,9 +155,7 @@ function summarizeEvent(data, stream) {
     const m = data.market;
     return `temp=${m.temperature ?? '?'}  avgApr=${formatPercentUnits(m.avgApr)}  +${m.positive ?? '?'}/-${m.negative ?? '?'} of ${m.total ?? '?'}`;
   }
-  if (stream === 'regime' && Array.isArray(data)) {
-    return `${data.length} active position${data.length === 1 ? '' : 's'}`;
-  }
+  if (stream === 'regime' && data.summary) return regimeLine(data);
   if (stream === 'sentiment') {
     const stance = data.stance || data.sentiment_stance || data.summary;
     return stance ? `stance=${String(stance).slice(0, 60)}` : '(sentiment)';

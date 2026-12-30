@@ -114,7 +114,7 @@ shumi market coinbase-premium --asset BTC --agent   # US spot demand read
 shumi market btc-kalman --agent # BTC vs its 50-day Kalman line
 shumi regime --agent
 shumi sentiment market --agent  # large: use --fields or read the spill file
-shumi brief --agent             # one-screen digest: positions, exits, watch list
+shumi brief --agent             # one-screen digest: market regime, positions, exits, watch list
 ```
 
 ## Workflow 6: find candidates
