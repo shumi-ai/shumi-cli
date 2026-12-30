@@ -25,6 +25,8 @@ import { regimeLine } from '../lib/regimeLine.js';
  *   walkforward/outcomes  → { outcomes:[{symbol,direction,entryPrice,exitPrice,returnPct,holdDays,exitReason,exitDate}], summary:{total,wins,losses,winRate} }
  *   futures/state     → { signals:[{asset,direction,regime,conviction,signalType,resolvedAt,lastSeenAt}], meta }
  */
+const WATCH_FRESH_DAYS = 7; // a signal not seen for longer is no longer something to watch
+
 export function registerBriefCommand(program) {
   program
     .command('brief')
@@ -85,7 +87,7 @@ export function registerBriefSchema(program) {
       walkforwardPositions: 'array — open walkforward positions [{symbol,direction,entryPrice,currentPrice,holdDays}]',
       outcomes: 'array — recently closed trades [{symbol,direction,returnPct,holdDays,exitReason,exitDate}]',
       outcomesSummary: 'object — { total, wins, losses, winRate }',
-      watch: 'array — pending futures signals [{asset,direction,regime,conviction,signalType}]',
+      watch: 'array — unresolved and past futures signals [{asset,direction,regime,conviction,signalType,lastSeenAt,resolvedAt}]; check lastSeenAt, old ones are included',
     },
   });
 }
@@ -103,17 +105,16 @@ function renderHuman(d, limits) {
     out('  ' + chalk.dim('REGIME   ') + regimeLine(d.regime) + '\n');
   }
 
-  // SUMMARY line — counts + win rate (verified from outcomes.summary)
+  // SUMMARY line — counts only: no win rate, a handful of closed trades proves nothing
   const openPositions = d.walkforwardPositions ?? [];
-  const watchActive = (d.watch ?? []).filter((s) => !s?.resolvedAt);
+  const { fresh: watchActive, newest: watchNewest } = splitWatch(d.watch);
   const sum = d.outcomesSummary;
-  const wr = sum && Number.isFinite(Number(sum.winRate)) ? `${(Number(sum.winRate) * 100).toFixed(0)}% WR` : null;
   out('\n');
   out(
     '  ' +
       chalk.dim('SUMMARY  ') +
       `${chalk.bold(openPositions.length)} open · ${chalk.bold(watchActive.length)} watching` +
-      (sum ? ` · ${sum.total ?? '?'} closed${wr ? ` (${wr})` : ''}` : '') +
+      (sum ? ` · ${sum.total ?? '?'} closed` : '') +
       '\n'
   );
 
@@ -135,7 +136,7 @@ function renderHuman(d, limits) {
   // WATCH — pending signals
   const watch = watchActive.slice(0, limits.watch);
   out('\n');
-  out(chalk.dim('  🔮 WATCH') + (watch.length ? '' : chalk.dim('  (none)')) + '\n');
+  out(chalk.dim('  🔮 WATCH') + (watch.length ? '' : chalk.dim(watchNewest ? `  (none seen in the last ${WATCH_FRESH_DAYS} days; newest was ${watchNewest})` : '  (none)')) + '\n');
   for (const w of watch) {
     out('  ' + watchLine(w) + '\n');
   }
@@ -164,7 +165,8 @@ function exitLine(e) {
   const ret = Number.isFinite(pct) ? pnlColor(pct) : chalk.dim('—');
   const held = Number.isFinite(Number(e?.holdDays)) ? chalk.dim(`${e.holdDays}d`) : '';
   const reason = e?.exitReason ? chalk.dim(` ${e.exitReason}`) : '';
-  return `${dir} ${chalk.bold(sym)} ${ret} ${held}${reason}`;
+  const closed = e?.exitDate ? chalk.dim(` · closed ${String(e.exitDate).slice(0, 10)}`) : '';
+  return `${dir} ${chalk.bold(sym)} ${ret} ${held}${reason}${closed}`;
 }
 
 function watchLine(w) {
@@ -177,6 +179,17 @@ function watchLine(w) {
 }
 
 // ───────── helpers ─────────
+
+// Open signals seen lately, and the day the newest open one was seen. --json keeps them all, dated.
+function splitWatch(signals, now = Date.now()) {
+  const open = (signals ?? []).filter((s) => s && !s.resolvedAt);
+  const seen = (s) => Date.parse(s.lastSeenAt);
+  const newest = Math.max(...open.map(seen).filter(Number.isFinite));
+  return {
+    fresh: open.filter((s) => now - seen(s) <= WATCH_FRESH_DAYS * 86_400_000),
+    newest: Number.isFinite(newest) ? new Date(newest).toISOString().slice(0, 10) : null,
+  };
+}
 
 // P&L% computed from entry/current/direction — robust regardless of how the
 // upstream encodes unrealizedPnl (absolute vs percent).
@@ -225,4 +238,4 @@ function out(s) {
 }
 
 // Exposed for unit tests. Not part of the public CLI surface.
-export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine };
+export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch };
