@@ -167,3 +167,18 @@ describe('bare-ticker shortcut', () => {
     expect(result.exitCode).toBe(0);
   });
 });
+
+describe('shumi regime default command', () => {
+  const noAuthEnv = { ...process.env, SHUMI_TOKEN: '', SHUMI_NO_CONFIG: '1', SHUMI_NO_UPDATE_NOTIFIER: '1' };
+
+  it('refuses a coin or a mistyped subcommand instead of answering for the whole market', async () => {
+    const result = await execa(BIN, ['regime', 'BTC', '--agent'], { reject: false, env: noAuthEnv });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('too many arguments');
+  });
+
+  it('without an argument reaches the market regime (auth-gated)', async () => {
+    const result = await execa(BIN, ['regime', '--agent'], { reject: false, env: noAuthEnv });
+    expect(result.exitCode).toBe(2);
+  });
+});

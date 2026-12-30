@@ -9,6 +9,8 @@ export function registerRegimeCommand(program) {
 
   regime
     .command('market', { isDefault: true })
+    // The default command also gets unknown words: `regime BTC` must fail, not answer for the whole market.
+    .allowExcessArguments(false)
     .description('Bitcoin against its 50-day trend line, the share of coins in an uptrend, and whether the two agree (default)')
     .action(action('market', (d, chalk, opts) => (d?.summary ? process.stdout.write(d.summary + '\n') : smartFormat(d, chalk, opts))));
 
