@@ -3,14 +3,15 @@ import { apiGet } from '../lib/api-client.js';
 import { renderOk, renderErr, spinner, resolveMode } from '../lib/output.js';
 import { withSchema } from '../lib/schema.js';
 import { getToken } from '../lib/config.js';
+import { regimeLine } from '../lib/regimeLine.js';
 
 /**
  * `shumi brief` (alias `digest`) — a one-screen, severity-ordered trader
  * digest, porting the Telegram bot's morning-brief format to the terminal:
  *
- *   SUMMARY  → open positions  → recent exits  → pending watch
+ *   REGIME  → SUMMARY  → open positions  → recent exits  → pending watch
  *
- * Fan-out (parallel, skip-on-fail like `dashboard`): regime active +
+ * Fan-out (parallel, skip-on-fail like `dashboard`): market regime +
  * walkforward positions (open) + walkforward outcomes (closed) + futures
  * state (pending signals). Any section that fails is simply omitted; the
  * brief never blocks on one bad upstream.
@@ -19,16 +20,18 @@ import { getToken } from '../lib/config.js';
  * instead of a wall of AUTH_REQUIRED errors.
  *
  * Field shapes verified against coinrotator-ai source:
- *   regime/active     → { positions:[{symbol,direction,entryPrice,currentPrice,holdDays,entry:{regimeAtSignal}}], meta }
+ *   regime/market         → { summary, agree, bitcoin, breadth, asOf, stale }
  *   walkforward/positions → { positions:[{symbol,direction,entryPrice,currentPrice,holdDays}], meta }
  *   walkforward/outcomes  → { outcomes:[{symbol,direction,entryPrice,exitPrice,returnPct,holdDays,exitReason,exitDate}], summary:{total,wins,losses,winRate} }
  *   futures/state     → { signals:[{asset,direction,regime,conviction,signalType,resolvedAt,lastSeenAt}], meta }
  */
+const WATCH_FRESH_DAYS = 7; // a signal not seen for longer is no longer something to watch
+
 export function registerBriefCommand(program) {
   program
     .command('brief')
     .alias('digest')
-    .description('one-screen trader digest (positions, exits, pending watch)')
+    .description('one-screen trader digest (market regime, positions, exits, pending watch)')
     .option('--exits <n>', 'number of recent exits to show', '5')
     .option('--watch <n>', 'number of pending watch signals to show', '5')
     .action(async function () {
@@ -48,7 +51,7 @@ export function registerBriefCommand(program) {
       const sp = spinner('building brief…', opts);
       try {
         const [regimeRes, wfPosRes, wfOutRes, futRes] = await Promise.allSettled([
-          apiGet('regime', { action: 'active' }),
+          apiGet('regime', { action: 'market' }),
           apiGet('walkforward', { action: 'positions' }),
           apiGet('walkforward', { action: 'outcomes' }),
           apiGet('futures', { action: 'state' }),
@@ -56,7 +59,7 @@ export function registerBriefCommand(program) {
         sp.stop();
 
         const data = {
-          regimePositions: regimeRes.status === 'fulfilled' ? (regimeRes.value.data?.positions ?? []) : null,
+          regime: regimeRes.status === 'fulfilled' ? (regimeRes.value.data ?? null) : null,
           walkforwardPositions: wfPosRes.status === 'fulfilled' ? (wfPosRes.value.data?.positions ?? []) : null,
           outcomes: wfOutRes.status === 'fulfilled' ? (wfOutRes.value.data?.outcomes ?? []) : null,
           outcomesSummary: wfOutRes.status === 'fulfilled' ? (wfOutRes.value.data?.summary ?? null) : null,
@@ -80,11 +83,11 @@ export function registerBriefSchema(program) {
   withSchema(program.commands.find((c) => c.name() === 'brief'), {
     kind: 'object',
     fields: {
-      regimePositions: 'array — open regime positions [{symbol,direction,entryPrice,currentPrice,holdDays}]',
+      regime: 'object — current market regime { summary, agree, bitcoin, breadth, asOf, stale }',
       walkforwardPositions: 'array — open walkforward positions [{symbol,direction,entryPrice,currentPrice,holdDays}]',
       outcomes: 'array — recently closed trades [{symbol,direction,returnPct,holdDays,exitReason,exitDate}]',
       outcomesSummary: 'object — { total, wins, losses, winRate }',
-      watch: 'array — pending futures signals [{asset,direction,regime,conviction,signalType}]',
+      watch: 'array — unresolved and past futures signals [{asset,direction,regime,conviction,signalType,lastSeenAt,resolvedAt}]; check lastSeenAt, old ones are included',
     },
   });
 }
@@ -97,17 +100,21 @@ function renderHuman(d, limits) {
   out(chalk.bold('  shumi brief') + chalk.dim(' · ' + ts) + '\n');
   out(chalk.dim('  ' + '─'.repeat(58)) + '\n');
 
-  // SUMMARY line — counts + win rate (verified from outcomes.summary)
-  const openPositions = [...(d.regimePositions ?? []), ...(d.walkforwardPositions ?? [])];
-  const watchActive = (d.watch ?? []).filter((s) => !s?.resolvedAt);
+  if (d.regime?.summary) {
+    out('\n');
+    out('  ' + chalk.dim('REGIME   ') + regimeLine(d.regime) + '\n');
+  }
+
+  // SUMMARY line — counts only: no win rate, a handful of closed trades proves nothing
+  const openPositions = d.walkforwardPositions ?? [];
+  const { fresh: watchActive, newest: watchNewest } = splitWatch(d.watch);
   const sum = d.outcomesSummary;
-  const wr = sum && Number.isFinite(Number(sum.winRate)) ? `${(Number(sum.winRate) * 100).toFixed(0)}% WR` : null;
   out('\n');
   out(
     '  ' +
       chalk.dim('SUMMARY  ') +
       `${chalk.bold(openPositions.length)} open · ${chalk.bold(watchActive.length)} watching` +
-      (sum ? ` · ${sum.total ?? '?'} closed${wr ? ` (${wr})` : ''}` : '') +
+      (sum ? ` · ${sum.total ?? '?'} closed` : '') +
       '\n'
   );
 
@@ -129,7 +136,7 @@ function renderHuman(d, limits) {
   // WATCH — pending signals
   const watch = watchActive.slice(0, limits.watch);
   out('\n');
-  out(chalk.dim('  🔮 WATCH') + (watch.length ? '' : chalk.dim('  (none)')) + '\n');
+  out(chalk.dim('  🔮 WATCH') + (watch.length ? '' : chalk.dim(watchNewest ? `  (none seen in the last ${WATCH_FRESH_DAYS} days; newest was ${watchNewest})` : '  (none)')) + '\n');
   for (const w of watch) {
     out('  ' + watchLine(w) + '\n');
   }
@@ -158,7 +165,8 @@ function exitLine(e) {
   const ret = Number.isFinite(pct) ? pnlColor(pct) : chalk.dim('—');
   const held = Number.isFinite(Number(e?.holdDays)) ? chalk.dim(`${e.holdDays}d`) : '';
   const reason = e?.exitReason ? chalk.dim(` ${e.exitReason}`) : '';
-  return `${dir} ${chalk.bold(sym)} ${ret} ${held}${reason}`;
+  const closed = e?.exitDate ? chalk.dim(` · closed ${String(e.exitDate).slice(0, 10)}`) : '';
+  return `${dir} ${chalk.bold(sym)} ${ret} ${held}${reason}${closed}`;
 }
 
 function watchLine(w) {
@@ -171,6 +179,17 @@ function watchLine(w) {
 }
 
 // ───────── helpers ─────────
+
+// Open signals seen lately, and the day the newest open one was seen. --json keeps them all, dated.
+function splitWatch(signals, now = Date.now()) {
+  const open = (signals ?? []).filter((s) => s && !s.resolvedAt);
+  const seen = (s) => Date.parse(s.lastSeenAt);
+  const newest = Math.max(...open.map(seen).filter(Number.isFinite));
+  return {
+    fresh: open.filter((s) => now - seen(s) <= WATCH_FRESH_DAYS * 86_400_000),
+    newest: Number.isFinite(newest) ? new Date(newest).toISOString().slice(0, 10) : null,
+  };
+}
 
 // P&L% computed from entry/current/direction — robust regardless of how the
 // upstream encodes unrealizedPnl (absolute vs percent).
@@ -219,4 +238,4 @@ function out(s) {
 }
 
 // Exposed for unit tests. Not part of the public CLI surface.
-export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine };
+export const __test = { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch };

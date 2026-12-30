@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { __test } from '../../src/commands/brief.js';
 
-const { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine } = __test;
+const { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch } = __test;
 
 // strip ANSI so assertions read the plain text the user sees
 const plain = (s) => s.replace(/\[[0-9;]*m/g, '');
@@ -101,5 +101,32 @@ describe('watchLine — pending signal (futures/state shape)', () => {
     expect(line).toContain('st_flip');
     expect(line).toContain('OVEREXTENDED');
     expect(line).toContain('high');
+  });
+});
+
+describe('splitWatch — only signals seen in the last 7 days are something to watch', () => {
+  const NOW = Date.parse('2026-12-30T08:00:00Z');
+  const sig = (asset, lastSeenAt, resolvedAt = null) => ({ asset, lastSeenAt, resolvedAt });
+
+  it('leaves out old and resolved signals, and dates the newest open one', () => {
+    const { fresh, newest } = splitWatch([
+      sig('BTC', '2026-12-29T10:00:00Z'), sig('PAXG', '2026-10-10T16:05:01Z'), sig('SOL', '2026-12-30T07:00:00Z', '2026-12-30T07:30:00Z'), sig('BNB', null),
+    ], NOW);
+    expect(fresh.map((s) => s.asset)).toEqual(['BTC']);
+    expect(newest).toBe('2026-12-29');
+  });
+  it('still dates the newest one when all are old', () => {
+    expect(splitWatch([sig('PAXG', '2026-10-10T16:05:01Z'), sig('BTC', '2026-10-09T00:00:00Z')], NOW)).toEqual({ fresh: [], newest: '2026-10-10' });
+  });
+  it('survives a failed or empty upstream', () => {
+    expect(splitWatch(null, NOW)).toEqual({ fresh: [], newest: null });
+    expect(splitWatch([], NOW)).toEqual({ fresh: [], newest: null });
+  });
+});
+
+describe('exitLine — says when the trade closed', () => {
+  it('shows the exit date', () => {
+    expect(plain(exitLine({ symbol: 'LINK', direction: 'long', returnPct: 1.77, holdDays: 69, exitReason: 'btc_gate_closed', exitDate: '2026-05-28T00:00:00.000Z' })))
+      .toBe('▲ LINK    +1.8% 69d btc_gate_closed · closed 2026-05-28');
   });
 });
