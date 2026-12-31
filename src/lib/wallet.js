@@ -36,6 +36,7 @@ import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta, KNOWN_ASSETS
 const CONFIG_DIR = join(homedir(), '.shumi');
 const KEYSTORE_PATH = join(CONFIG_DIR, 'wallet.json');
 const PAYMENTS_LOG_PATH = join(CONFIG_DIR, 'payments.log');
+const SPEND_LOG_PATH = join(CONFIG_DIR, 'spend.log');
 
 const KEYSTORE_FORMAT = 'shumi-keystore-v1';
 const KDF_N = 32768;     // scrypt CPU/mem cost — ~50ms on a recent laptop
@@ -348,7 +349,7 @@ export function buildOnrampUrl(destinationAddress, presetUsdAmount = 25) {
 /**
  * Append a payment receipt to ~/.shumi/payments.log (JSON-per-line). One row
  * per successful x402 settlement. Users can grep this offline for cost
- * reconciliation. Not load-bearing — failures are silent.
+ * reconciliation. Failures are silent: the daily cap counts spend.log, not this.
  */
 export function appendPaymentReceipt(fields) {
   try {
@@ -360,39 +361,102 @@ export function appendPaymentReceipt(fields) {
   }
 }
 
+// Money below is counted in whole micro-dollars, so sums are exact.
+const micros = (usd) => Math.round((parseFloat(usd) || 0) * 1e6);
+
+function readJsonLines(path) {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, 'utf8').split('\n').flatMap((l) => {
+    // Tolerate malformed lines — old CLI versions, manual edits, etc.
+    try { const r = JSON.parse(l); return r && typeof r === 'object' ? [r] : []; } catch { return []; }
+  });
+}
+
 /**
- * Read the receipt log and sum spending within a UTC date window. Used by the
- * daily-cap check before authorizing a new payment. The receipt log is the
- * single source of truth for client-side spend tracking — no separate DB.
+ * Today's spend in micro-dollars. Two sources: spend.log has a row for every
+ * payment sent, written before the signature leaves this machine. payments.log
+ * adds only receipts with no such row, which older CLI versions wrote.
  *
- * Window is anchored to UTC midnight rather than rolling 24h: simpler mental
- * model ("today's spend"), and matches the `ts` ISO strings we write.
+ * With `uptoId`, spend.log is counted only up to and including that row.
+ * Returns null when that row is not there.
+ */
+function spentTodayMicros(uptoId) {
+  const today = new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
+  const isToday = (r) => typeof r.ts === 'string' && r.ts.slice(0, 10) === today;
+  const spends = readJsonLines(SPEND_LOG_PATH);
+  const released = new Set(spends.filter((r) => r.released).map((r) => r.id));
+  const logged = new Set(spends.map((r) => r.id));
+
+  let counted = spends;
+  if (uptoId) {
+    const own = spends.findIndex((r) => r.id === uptoId);
+    if (own < 0) return null;
+    counted = spends.slice(0, own + 1);
+  }
+  const rows = [
+    ...counted.filter((r) => !r.released && !released.has(r.id)),
+    ...readJsonLines(PAYMENTS_LOG_PATH).filter((r) => !r.spendId || !logged.has(r.spendId)),
+  ];
+  return rows.filter(isToday).reduce((sum, r) => sum + micros(r.amountUsdc), 0);
+}
+
+// Spend that could not be written to disk; it still counts within this process.
+let unloggedMicros = 0;
+
+/**
+ * Today's spend in USDC dollars, since UTC midnight. Simpler than a rolling 24h
+ * ("today's spend"), and it matches the `ts` ISO strings we write.
  *
- * Returns total in USDC dollars as a number. Best-effort: on read error,
- * returns 0 (fail-open — we'd rather let a paying user through than block
- * them because the log got corrupted).
+ * On a read error only this process's own spend counts (fail-open — we'd rather
+ * let a paying user through than block them because the log got corrupted).
  */
 export function sumSpendSinceUtcMidnight() {
+  let logged = 0;
+  try { logged = spentTodayMicros(); } catch { /* fail-open */ }
+  return (logged + unloggedMicros) / 1e6;
+}
+
+function appendSpendRow(row) {
+  ensureConfigDir();
+  // The leading newline keeps this row readable after a half-written one.
+  writeFileSync(SPEND_LOG_PATH, '\n' + JSON.stringify(row) + '\n', { flag: 'a', mode: 0o600 });
+}
+
+/**
+ * Count a payment toward the daily cap before it is signed. Returns
+ * { ok, id, spentUsdc }; when `ok` is false nothing was counted.
+ *
+ * Write first, then check. Appends land in one order that every process sees,
+ * and each payment counts only the rows ahead of its own, so parallel requests
+ * cannot both take the last of the allowance, in one process or in many.
+ */
+export function reserveSpend(amountUsdc, capUsdc) {
+  const amount = micros(amountUsdc);
+  const cap = micros(capUsdc);
+  const id = randomBytes(12).toString('hex');
+  let total = null;
   try {
-    if (!existsSync(PAYMENTS_LOG_PATH)) return 0;
-    const today = new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
-    const lines = readFileSync(PAYMENTS_LOG_PATH, 'utf8').split('\n').filter(Boolean);
-    let total = 0;
-    for (const l of lines) {
-      try {
-        const r = JSON.parse(l);
-        if (typeof r.ts === 'string' && r.ts.slice(0, 10) === today) {
-          // Skip failed payments (no tx hash) — only count actually-settled spend.
-          if (r.tx) total += parseFloat(r.amountUsdc) || 0;
-        }
-      } catch {
-        // Tolerate malformed lines — old CLI versions, manual edits, etc.
-      }
-    }
-    return total;
-  } catch {
-    return 0;
+    appendSpendRow({ id, ts: new Date().toISOString(), amountUsdc });
+    total = spentTodayMicros(id);
+  } catch { /* total stays null */ }
+
+  if (total === null) {
+    // No usable log, for example a read-only home directory.
+    const spent = micros(sumSpendSinceUtcMidnight());
+    if (spent + amount > cap) return { ok: false, id: null, spentUsdc: spent / 1e6 };
+    unloggedMicros += amount;
+    return { ok: true, id: null, spentUsdc: spent / 1e6 };
   }
+  total += unloggedMicros;
+  const ok = total <= cap;
+  if (!ok) releaseSpend(id);
+  return { ok, id: ok ? id : null, spentUsdc: (total - amount) / 1e6 };
+}
+
+/** Take back a reserved payment. Only for one whose signature was never sent. */
+export function releaseSpend(id) {
+  if (!id) return;
+  try { appendSpendRow({ id, released: true }); } catch { /* stays counted */ }
 }
 
 // Exported for tests

@@ -7,6 +7,7 @@ vi.mock('../../src/lib/wallet.js', async (importOriginal) => ({
   ...(await importOriginal()),
   balanceOnChain: vi.fn(async () => { throw new Error('no RPC in tests'); }),
   sumSpendSinceUtcMidnight: () => 0,
+  reserveSpend: () => ({ ok: true, id: null, spentUsdc: 0 }),
   appendPaymentReceipt: (r) => receipts.push(r),
 }));
 vi.mock('../../src/lib/telemetry.js', () => ({ capture: vi.fn(), captureError: vi.fn() }));

@@ -28,7 +28,7 @@ import { encodePaymentSignatureHeader, decodePaymentResponseHeader } from '@x402
 import {
   hasWallet, hasEnvKey, hasKeystore, readKeystoreAddress,
   loadPrivateKey, createPaymentClient, balanceOnChain, appendPaymentReceipt,
-  sumSpendSinceUtcMidnight,
+  sumSpendSinceUtcMidnight, reserveSpend, releaseSpend,
   USDC_DECIMALS,
 } from './wallet.js';
 import { chainForNetwork, knownAsset } from './x402-chains.js';
@@ -173,6 +173,13 @@ function withGateContext(err, gate) {
   // wallets, when what happened is that they hit their daily limit.
   err.message = `${why}\n  ${err.message.split('\n').join('\n  ')}`;
   return err;
+}
+
+function dailyCapReached(spentUsdc, priceUsdcStr) {
+  return paymentBlocked(
+    `Daily cap reached: $${spentUsdc.toFixed(4)} spent + $${priceUsdcStr} would exceed $${dailyCapUsdc()}.`,
+    `Raise with: SHUMI_DAILY_USDC_CAP=5.00 <your command>, or wait until UTC midnight.`
+  );
 }
 
 /** Ctrl-C at the payment prompt. Distinct from declining: no decision was made. */
@@ -545,14 +552,12 @@ export async function fetchWithX402(input, init = {}) {
     // Protects against an autonomous agent looping calls and burning the wallet.
     // The per-call ceiling above is necessary but not sufficient — at $0.005 a
     // call an agent could still spend $5/min within the ceiling.
+    // This early check only saves a pointless prompt; reserveSpend below decides.
     const spentToday = sumSpendSinceUtcMidnight();
     const capUnits = usdcStringToBaseUnits(dailyCapUsdc());
     const spentTodayUnits = usdcStringToBaseUnits(spentToday.toFixed(USDC_DECIMALS));
     if (spentTodayUnits + priceUsdUnits > capUnits) {
-      throw paymentBlocked(
-        `Daily cap reached: $${spentToday.toFixed(4)} spent + $${priceUsdcStr} would exceed $${dailyCapUsdc()}.`,
-        `Raise with: SHUMI_DAILY_USDC_CAP=5.00 <your command>, or wait until UTC midnight.`
-      );
+      throw dailyCapReached(spentToday, priceUsdcStr);
     }
 
     if (!hasWallet()) {
@@ -619,6 +624,11 @@ export async function fetchWithX402(input, init = {}) {
       );
     }
 
+    // Counted before signing, and kept whatever the server answers: once the
+    // signature is sent the money can move, even if the reply is an error.
+    const spend = reserveSpend(priceUsdcStr, dailyCapUsdc());
+    if (!spend.ok) throw dailyCapReached(spend.spentUsdc, priceUsdcStr);
+
     let paymentHeader;
     try {
       // Hand the client a challenge containing only the row we chose, so the
@@ -632,6 +642,7 @@ export async function fetchWithX402(input, init = {}) {
       });
       paymentHeader = encodePaymentSignatureHeader(payload);
     } catch (err) {
+      releaseSpend(spend.id);
       throw paymentBlocked(
         `Signing failed: ${err.message}`,
         `Check your wallet holds ${symbol} on ${chainLabel}.`
@@ -660,9 +671,7 @@ export async function fetchWithX402(input, init = {}) {
     // Append receipt on success. Failures are silent (best-effort).
     if (retryResponse.ok) {
       // v2 emits `PAYMENT-RESPONSE`; v1 emitted `X-PAYMENT-RESPONSE`. Reading only
-      // the v1 spelling left `tx` null on every v2 settlement — and because the
-      // daily-cap accumulator skips receipts without a tx, the cap silently
-      // stopped accruing, which a server could trigger just by being on v2.
+      // the v1 spelling left `tx` null on every v2 settlement.
       const respHeader = retryResponse.headers.get('payment-response')
         || retryResponse.headers.get('x-payment-response');
       let tx = null;
@@ -680,6 +689,7 @@ export async function fetchWithX402(input, init = {}) {
         tx,
         payer,
         wallet: walletAddress,
+        ...(spend.id && { spendId: spend.id }),
       });
       // Surface payment metadata so agent-mode callers can merge it into their
       // JSON envelope (api-client.js does this). Silent in agent mode otherwise

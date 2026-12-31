@@ -20,6 +20,7 @@ vi.mock('../../src/lib/wallet.js', async (importOriginal) => ({
   readKeystoreAddress: () => '0x1111111111111111111111111111111111111111',
   balanceOnChain: vi.fn(async () => { throw new Error('no RPC in tests'); }),
   sumSpendSinceUtcMidnight: () => 0,
+  reserveSpend: () => ({ ok: true, id: null, spentUsdc: 0 }),
 }));
 vi.mock('../../src/lib/prompt.js', () => promptMocks);
 vi.mock('../../src/lib/telemetry.js', () => ({ capture: vi.fn(), captureError: vi.fn() }));
