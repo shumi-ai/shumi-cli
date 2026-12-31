@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync, rmSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs';
@@ -210,11 +210,38 @@ describe('reserveSpend — a payment counts before it is sent', () => {
     expect(reserveSpend('1', '1.00').ok).toBe(true);
     expect(reserveSpend('0.01', '1.00').ok).toBe(false);
   });
-  // Last: spend that cannot be written is remembered for the rest of the process.
-  it('still holds the cap within the process when the log cannot be written', () => {
-    mkdirSync(SPEND_LOG_PATH);
-    expect(reserveSpend('0.6', '1.00').ok).toBe(true);
+  it('counts its own payment when UTC midnight passes during the check', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const real = Date.prototype.toISOString;
+    const spy = vi.spyOn(Date.prototype, 'toISOString').mockImplementation(function iso() {
+      const out = real.call(this);
+      vi.setSystemTime(new Date('2027-01-01T00:00:00.001Z'));
+      return out;
+    });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:59:59.999Z'));
+      expect(reserveSpend('5', '1.00').ok).toBe(false);
+    } finally { spy.mockRestore(); vi.useRealTimers(); }
+  });
+  it('holds the cap within the process when spend.log is unusable', () => {
+    mkdirSync(SPEND_LOG_PATH); // a directory: cannot be read or written
+    const { ok, id } = reserveSpend('0.6', '1.00');
+    expect(ok).toBe(true);
     expect(reserveSpend('0.6', '1.00').ok).toBe(false);
+    appendPaymentReceipt({ amountUsdc: '0.6', tx: '0x1', spendId: id });
+    expect(sumSpendSinceUtcMidnight()).toBe(0.6); // once, not twice
+    rmSync(PAYMENTS_LOG_PATH);
+    releaseSpend(id);
+    expect(sumSpendSinceUtcMidnight()).toBe(0);
+  });
+  it('one unusable log does not hide the other', () => {
+    mkdirSync(SPEND_LOG_PATH);
+    appendPaymentReceipt({ amountUsdc: '5', tx: '0x1' });
+    expect(reserveSpend('0.05', '0.20').ok).toBe(false);
+    for (const p of [PAYMENTS_LOG_PATH, SPEND_LOG_PATH]) rmSync(p, { recursive: true });
+    mkdirSync(PAYMENTS_LOG_PATH);
+    expect(reserveSpend('0.2', '0.20').ok).toBe(true);
+    expect(reserveSpend('0.05', '0.20').ok).toBe(false);
   });
 });
 

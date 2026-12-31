@@ -364,62 +364,63 @@ export function appendPaymentReceipt(fields) {
 // Money below is counted in whole micro-dollars, so sums are exact.
 const micros = (usd) => Math.round((parseFloat(usd) || 0) * 1e6);
 
+/** The rows of a JSON-per-line log. An unreadable file has none (fail-open). */
 function readJsonLines(path) {
-  if (!existsSync(path)) return [];
-  return readFileSync(path, 'utf8').split('\n').flatMap((l) => {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch { return []; }
+  return text.split('\n').flatMap((l) => {
     // Tolerate malformed lines — old CLI versions, manual edits, etc.
     try { const r = JSON.parse(l); return r && typeof r === 'object' ? [r] : []; } catch { return []; }
   });
 }
 
+// spend.log rows that could not be written or read back, for example with a
+// read-only home directory. They still count within this process.
+const unlogged = [];
+
 /**
- * Today's spend in micro-dollars. Two sources: spend.log has a row for every
- * payment sent, written before the signature leaves this machine. payments.log
- * adds only receipts with no such row, which older CLI versions wrote.
+ * Spend on `day` ('YYYY-MM-DD', UTC) in micro-dollars. Two sources: spend.log
+ * has a row for every payment, written before the signature leaves this machine.
+ * payments.log adds only receipts with no such row, which older CLI versions
+ * wrote.
  *
- * With `uptoId`, spend.log is counted only up to and including that row.
- * Returns null when that row is not there.
+ * When spend.log has a row `uptoId`, the rows after it are not counted.
  */
-function spentTodayMicros(uptoId) {
-  const today = new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
-  const isToday = (r) => typeof r.ts === 'string' && r.ts.slice(0, 10) === today;
-  const spends = readJsonLines(SPEND_LOG_PATH);
-  const released = new Set(spends.filter((r) => r.released).map((r) => r.id));
-  const logged = new Set(spends.map((r) => r.id));
+function spentMicros(day, uptoId) {
+  const file = readJsonLines(SPEND_LOG_PATH);
+  const inFile = new Set(file.map((r) => r.id));
+  const all = [...file, ...unlogged.filter((r) => r.released || !inFile.has(r.id))];
+  const known = new Set(all.map((r) => r.id));
+  const released = new Set(all.filter((r) => r.released).map((r) => r.id));
+  const later = new Set(inFile.has(uptoId) ? file.slice(file.findIndex((r) => r.id === uptoId) + 1) : []);
 
-  let counted = spends;
-  if (uptoId) {
-    const own = spends.findIndex((r) => r.id === uptoId);
-    if (own < 0) return null;
-    counted = spends.slice(0, own + 1);
-  }
-  const rows = [
-    ...counted.filter((r) => !r.released && !released.has(r.id)),
-    ...readJsonLines(PAYMENTS_LOG_PATH).filter((r) => !r.spendId || !logged.has(r.spendId)),
-  ];
-  return rows.filter(isToday).reduce((sum, r) => sum + micros(r.amountUsdc), 0);
+  return [
+    ...all.filter((r) => !r.released && !released.has(r.id) && !later.has(r)),
+    ...readJsonLines(PAYMENTS_LOG_PATH).filter((r) => !r.spendId || !known.has(r.spendId)),
+  ]
+    .filter((r) => typeof r.ts === 'string' && r.ts.slice(0, 10) === day)
+    .reduce((sum, r) => sum + micros(r.amountUsdc), 0);
 }
-
-// Spend that could not be written to disk; it still counts within this process.
-let unloggedMicros = 0;
 
 /**
  * Today's spend in USDC dollars, since UTC midnight. Simpler than a rolling 24h
  * ("today's spend"), and it matches the `ts` ISO strings we write.
  *
- * On a read error only this process's own spend counts (fail-open — we'd rather
- * let a paying user through than block them because the log got corrupted).
+ * A log that cannot be read counts as empty: we'd rather let a paying user
+ * through than block them because a file got corrupted.
  */
 export function sumSpendSinceUtcMidnight() {
-  let logged = 0;
-  try { logged = spentTodayMicros(); } catch { /* fail-open */ }
-  return (logged + unloggedMicros) / 1e6;
+  return spentMicros(new Date().toISOString().slice(0, 10)) / 1e6;
 }
 
 function appendSpendRow(row) {
-  ensureConfigDir();
-  // The leading newline keeps this row readable after a half-written one.
-  writeFileSync(SPEND_LOG_PATH, '\n' + JSON.stringify(row) + '\n', { flag: 'a', mode: 0o600 });
+  try {
+    ensureConfigDir();
+    // The leading newline keeps this row readable after a half-written one.
+    writeFileSync(SPEND_LOG_PATH, '\n' + JSON.stringify(row) + '\n', { flag: 'a', mode: 0o600 });
+    if (readJsonLines(SPEND_LOG_PATH).some((r) => r.id === row.id)) return;
+  } catch { /* kept in memory below */ }
+  unlogged.push(row);
 }
 
 /**
@@ -431,32 +432,22 @@ function appendSpendRow(row) {
  * cannot both take the last of the allowance, in one process or in many.
  */
 export function reserveSpend(amountUsdc, capUsdc) {
-  const amount = micros(amountUsdc);
-  const cap = micros(capUsdc);
   const id = randomBytes(12).toString('hex');
-  let total = null;
-  try {
-    appendSpendRow({ id, ts: new Date().toISOString(), amountUsdc });
-    total = spentTodayMicros(id);
-  } catch { /* total stays null */ }
-
-  if (total === null) {
-    // No usable log, for example a read-only home directory.
-    const spent = micros(sumSpendSinceUtcMidnight());
-    if (spent + amount > cap) return { ok: false, id: null, spentUsdc: spent / 1e6 };
-    unloggedMicros += amount;
-    return { ok: true, id: null, spentUsdc: spent / 1e6 };
-  }
-  total += unloggedMicros;
-  const ok = total <= cap;
+  const ts = new Date().toISOString();
+  appendSpendRow({ id, ts, amountUsdc });
+  // The row's own date, so a payment at midnight still counts itself.
+  const total = spentMicros(ts.slice(0, 10), id);
+  const ok = total <= micros(capUsdc);
   if (!ok) releaseSpend(id);
-  return { ok, id: ok ? id : null, spentUsdc: (total - amount) / 1e6 };
+  return { ok, id: ok ? id : null, spentUsdc: (total - micros(amountUsdc)) / 1e6 };
 }
 
 /** Take back a reserved payment. Only for one whose signature was never sent. */
 export function releaseSpend(id) {
   if (!id) return;
-  try { appendSpendRow({ id, released: true }); } catch { /* stays counted */ }
+  const row = { id, released: true };
+  unlogged.push(row); // a reservation held in memory needs this one
+  appendSpendRow(row);
 }
 
 // Exported for tests

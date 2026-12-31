@@ -624,6 +624,10 @@ export async function fetchWithX402(input, init = {}) {
       );
     }
 
+    // The caller's timeout may have run out while the user was answering. The
+    // request would never leave, so do not count or sign it.
+    init.signal?.throwIfAborted();
+
     // Counted before signing, and kept whatever the server answers: once the
     // signature is sent the money can move, even if the reply is an error.
     const spend = reserveSpend(priceUsdcStr, dailyCapUsdc());
@@ -649,6 +653,10 @@ export async function fetchWithX402(input, init = {}) {
       );
     }
 
+    if (init.signal?.aborted) {
+      releaseSpend(spend.id);
+      throw init.signal.reason;
+    }
     const retryInit = {
       ...announced,
       headers: { ...(announced.headers || {}), 'X-PAYMENT': paymentHeader },
