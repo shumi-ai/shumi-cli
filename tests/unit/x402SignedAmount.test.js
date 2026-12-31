@@ -92,21 +92,21 @@ describe('fetchWithX402 — signs exactly the amount it checked', () => {
   });
 });
 
-describe('fetchWithX402 — a request that timed out before paying is not counted', () => {
-  it('neither counts nor signs when the time ran out before signing', async () => {
-    const err = await pay(v2({ amount: '5000' }), { signal: AbortSignal.abort(new Error('timed out')) }).catch((e) => e);
-    expect(err.message).toBe('timed out');
+describe('fetchWithX402 — a request cancelled before paying is not counted', () => {
+  it('neither counts nor signs when it was cancelled before signing', async () => {
+    const err = await pay(v2({ amount: '5000' }), { signal: AbortSignal.abort(new Error('cancelled')) }).catch((e) => e);
+    expect(err.message).toBe('cancelled');
     expect(spend.reserve).not.toHaveBeenCalled();
     expect(signed).toEqual([]);
   });
-  it('takes the payment back when the time runs out while signing', async () => {
+  it('takes the payment back when it is cancelled while signing', async () => {
     const ctl = new AbortController();
     spend.reserve.mockImplementation(() => {
-      ctl.abort(new Error('timed out'));
+      ctl.abort(new Error('cancelled'));
       return { ok: true, id: 'spend-1', spentUsdc: 0 };
     });
     const err = await pay(v2({ amount: '5000' }), { signal: ctl.signal }).catch((e) => e);
-    expect(err.message).toBe('timed out');
+    expect(err.message).toBe('cancelled');
     expect(spend.release).toHaveBeenCalledWith('spend-1');
     expect(signed).toEqual([]);
   });
