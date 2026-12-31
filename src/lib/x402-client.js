@@ -226,9 +226,12 @@ function paymentBlocked(reason, hint) {
  * the whole challenge — is both the spec-compatible behaviour and the only one
  * that degrades safely.
  */
-/** The offered amount, whichever protocol version wrote the row. */
+/**
+ * The offered amount, whichever protocol version wrote the row. `amount` first,
+ * like rowVersion: a row that has it is signed as v2, and v2 signs `amount`.
+ */
 function amountOf(row) {
-  return row?.maxAmountRequired ?? row?.amount ?? null;
+  return row?.amount ?? row?.maxAmountRequired ?? null;
 }
 
 const isAddress = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v.trim());
@@ -251,6 +254,12 @@ function usableRequirements(accepts, challengeVersion = X402_VERSION) {
     // "the server offered nothing I can use", not as a client bug.
     if (!row.network || amountOf(row) == null) {
       skipped.push(`incomplete row for ${row.network || 'unknown network'}`);
+      continue;
+    }
+    // Two different prices in one row: there is no single amount to approve.
+    if (row.amount != null && row.maxAmountRequired != null
+      && String(row.amount) !== String(row.maxAmountRequired)) {
+      skipped.push(`conflicting amounts in row for ${row.network}`);
       continue;
     }
     // Validate the addresses here rather than letting viem throw at sign time,
@@ -600,7 +609,7 @@ export async function fetchWithX402(input, init = {}) {
     // network failure. Left raw, api-client could not tell it from one.
     let paymentClient;
     try {
-      paymentClient = createPaymentClient(loadPrivateKey({ passphrase }));
+      paymentClient = createPaymentClient(loadPrivateKey({ passphrase }), priceUnits);
     } catch (err) {
       // Never keep a passphrase that did not work for a later call.
       passphraseCache = null;

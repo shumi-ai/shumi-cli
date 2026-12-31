@@ -282,21 +282,21 @@
     loupe "^3.1.2"
     tinyrainbow "^1.2.0"
 
-"@x402/core@~2.22.0", "@x402/core@2.22.0":
-  version "2.22.0"
-  resolved "https://registry.npmjs.org/@x402/core/-/core-2.22.0.tgz"
-  integrity sha512-hYySs/PvukqRipC2mKqrsn/jx2U/p5EGnN3clQ2CIcApwtoFuG77CqpC3Wy7Fdp/juW8t8quiPVnqGuIkfix1Q==
+"@x402/core@~2.35.0", "@x402/core@2.35.0":
+  version "2.35.0"
+  resolved "https://registry.npmjs.org/@x402/core/-/core-2.35.0.tgz"
+  integrity sha512-fvA+vvC+1d5cFoWyq8L0ZFe7iO/jjsqC39u7oLRN2MXDVggoCzi1kOaKaMvjFMXUcxfctnqJb3LgwD4nblttCw==
   dependencies:
-    zod "^3.24.2"
+    zod "^4.6.6"
 
-"@x402/evm@2.22.0":
-  version "2.22.0"
-  resolved "https://registry.npmjs.org/@x402/evm/-/evm-2.22.0.tgz"
-  integrity sha512-WzZVGVx6B2cvCAEHDCuNWfQkcwIZsOVdGcJKILmG/ySzLpBZ1/ARU2kU/8K3ekxhygAKrkarltVVznSEoO5vdQ==
+"@x402/evm@2.35.0":
+  version "2.35.0"
+  resolved "https://registry.npmjs.org/@x402/evm/-/evm-2.35.0.tgz"
+  integrity sha512-ryfPRDbi2BnfaCrLJkT6wU2BoHfm49JbTZGFwumFUMQGwUSJ8zG4lfh7IZmybP+DQShyWqnKBPzSWXbE7H/p7w==
   dependencies:
-    "@x402/core" "~2.22.0"
+    "@x402/core" "~2.35.0"
     viem "^2.48.11"
-    zod "^3.24.2"
+    zod "^4.6.6"
 
 abitype@^1.2.3, abitype@1.2.3:
   version "1.2.3"
@@ -985,7 +985,7 @@ marked-terminal@^7.2.1:
     node-emoji "^2.2.0"
     supports-hyperlinks "^3.1.0"
 
-marked@^15.0.0, "marked@>=1 <16":
+marked@^15.0.0:
   version "15.0.12"
   resolved "https://registry.npmjs.org/marked/-/marked-15.0.12.tgz"
   integrity sha512-8dD6FusOQSrpv9Z1rdNMdlSgQOIP880DHqnohobOmYLElGEqAL/JvxvuxZO16r4HtjTlfPRDC1hbvxC9dPN2nA==
@@ -1572,7 +1572,7 @@ vite@^5.0.0:
   optionalDependencies:
     fsevents "~2.3.3"
 
-vitest@^2.1.8, vitest@2.1.9:
+vitest@^2.1.8:
   version "2.1.9"
   resolved "https://registry.npmjs.org/vitest/-/vitest-2.1.9.tgz"
   integrity sha512-MSmPM9REYqDGBI8439mA4mWhV5sKmDlBKWIYbA3lRb2PTHACE0mgKwA8yQ2xq9vxDTuk4iPrECBAEW2aoFXY0Q==
@@ -1661,7 +1661,7 @@ wrap-ansi@^9.0.0:
     string-width "^7.0.0"
     strip-ansi "^7.1.0"
 
-ws@*, ws@8.20.1:
+ws@8.20.1:
   version "8.20.1"
   resolved "https://registry.npmjs.org/ws/-/ws-8.20.1.tgz"
   integrity sha512-It4dO0K5v//JtTXuPkfEOaI3uUN87iYPnqo/ZzqCoG3g8uhA66QUMs/SrM0YK7/NAu+r4LMh/9dq2A7k+rHs+w==
@@ -1706,7 +1706,7 @@ yoctocolors@^2.1.1:
   resolved "https://registry.npmjs.org/yoctocolors/-/yoctocolors-2.1.2.tgz"
   integrity sha512-CzhO+pFNo8ajLM2d2IW/R93ipy99LWjtwblvC1RsoSUMZgyLbYFr221TnSNT7GjGdYui6P459mw9JH/g/zW2ug==
 
-"zod@^3.22.0 || ^4.0.0", zod@^3.24.2:
-  version "3.25.76"
-  resolved "https://registry.npmjs.org/zod/-/zod-3.25.76.tgz"
-  integrity sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==
+zod@^4.6.6:
+  version "4.6.7"
+  resolved "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz"
+  integrity sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==

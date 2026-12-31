@@ -31,7 +31,7 @@ import { base } from 'viem/chains';
 import { x402Client } from '@x402/core/client';
 import { ExactEvmScheme } from '@x402/evm';
 import { ExactEvmSchemeV1 } from '@x402/evm/v1';
-import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta } from './x402-chains.js';
+import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta, KNOWN_ASSETS } from './x402-chains.js';
 
 const CONFIG_DIR = join(homedir(), '.shumi');
 const KEYSTORE_PATH = join(CONFIG_DIR, 'wallet.json');
@@ -225,7 +225,26 @@ export function buildWalletClient(privateKey) {
 }
 
 /**
- * Build the x402 payment client for a private key.
+ * Spend limits the package enforces when it signs: only KNOWN_ASSETS, and never
+ * more than the amount x402-client.js checked against the user's price ceiling
+ * and daily cap. That replaces the package's own $1 limit, which would block
+ * someone who raised their ceiling.
+ */
+function spendControls(approvedUnits) {
+  const maxAmountPerPayment = String(approvedUnits);
+  return {
+    maxAmountPerPayment: false,
+    allowedAssets: Object.entries(KNOWN_ASSETS).flatMap(([chainId, assets]) =>
+      Object.keys(assets).flatMap((asset) =>
+        // The v1 row names its chain `base`, so it needs an entry of its own.
+        [`eip155:${chainId}`, ...(Number(chainId) === base.id ? ['base'] : [])]
+          .map((network) => ({ network, asset, maxAmountPerPayment })))),
+  };
+}
+
+/**
+ * Build the x402 payment client for a private key. It signs at most
+ * `approvedUnits` (the token's base units); without that it refuses to sign.
  *
  * Two registrations, because our server speaks both dialects at once and a
  * client that handles only one silently cannot pay on the other:
@@ -240,9 +259,10 @@ export function buildWalletClient(privateKey) {
  * argument was validated against a closed 17-entry enum — it could not express
  * `eip155:4663` at all, and the whole v1 line has been frozen since April 2026.
  */
-export function createPaymentClient(privateKey) {
+export function createPaymentClient(privateKey, approvedUnits) {
   const account = privateKeyToAccount(privateKey);
   return new x402Client()
+    .setSpendControls(spendControls(approvedUnits))
     .register('eip155:*', new ExactEvmScheme(account))
     .registerV1('base', new ExactEvmSchemeV1(account));
 }

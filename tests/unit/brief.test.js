@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { __test } from '../../src/commands/brief.js';
 
-const { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch } = __test;
+const { pnlPct, fmtPrice, dirGlyph, clampInt, byExitDateDesc, positionLine, exitLine, watchLine, splitWatch, renderHuman } = __test;
 
 // strip ANSI so assertions read the plain text the user sees
 const plain = (s) => s.replace(/\[[0-9;]*m/g, '');
@@ -128,5 +128,30 @@ describe('exitLine — says when the trade closed', () => {
   it('shows the exit date', () => {
     expect(plain(exitLine({ symbol: 'LINK', direction: 'long', returnPct: 1.77, holdDays: 69, exitReason: 'btc_gate_closed', exitDate: '2026-05-28T00:00:00.000Z' })))
       .toBe('▲ LINK    +1.8% 69d btc_gate_closed · closed 2026-05-28');
+  });
+});
+
+describe('renderHuman — a failed source never reads as "none"', () => {
+  const render = (d) => {
+    const spy = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      renderHuman({ regime: null, walkforwardPositions: [], outcomes: [], outcomesSummary: null, watch: [], ...d }, { exits: 5, watch: 5 });
+      return plain(spy.mock.calls.map(([s]) => s).join(''));
+    } finally { spy.mockRestore(); }
+  };
+
+  it('marks each failed section and leaves it out of the counts', () => {
+    const text = render({ walkforwardPositions: null, watch: null });
+    expect(text).toContain('REGIME   could not load');
+    expect(text).toContain('POSITIONS  could not load');
+    expect(text).toContain('RECENT EXITS  (none)');
+    expect(text).toContain('WATCH  could not load');
+    expect(text).not.toMatch(/\d open|\d watching/);
+  });
+  it('keeps "none" and the counts for sources that loaded empty', () => {
+    const text = render({});
+    expect(text).toContain('SUMMARY  0 open · 0 watching');
+    expect(text).toContain('POSITIONS  (none)');
+    expect(text).toContain('WATCH  (none)');
   });
 });
