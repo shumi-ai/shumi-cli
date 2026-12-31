@@ -136,7 +136,7 @@ without you seeing it:
 | `SHUMI_X402_PRIVATE_KEY=0x…` | Sign from an env-var key instead of the keystore. **Required** for `--agent` and other non-interactive runs. |
 | `SHUMI_X402_NETWORK=<chain>` | Pin which offered chain to pay on (`base`, `robinhood`, …). Otherwise the server's own ordering wins. |
 | `SHUMI_MAX_PRICE_USDC=0.10` | Per-call ceiling. A pricier challenge is refused, not paid. |
-| `SHUMI_DAILY_USDC_CAP=1.00` | Daily spend cap, so a looping agent cannot drain the wallet. |
+| `SHUMI_DAILY_USDC_CAP=1.00` | Daily spend cap, so a looping agent cannot drain the wallet. Counts every payment sent since UTC midnight, including one the server answered with an error. |
 | `SHUMI_AUTO_PAY=1` | Skip the prompt (implied by `--agent`). |
 
 ### Context guard

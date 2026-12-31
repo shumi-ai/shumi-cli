@@ -22,6 +22,7 @@ vi.mock('../../src/lib/wallet.js', async (importOriginal) => ({
   readKeystoreAddress: () => '0x1111111111111111111111111111111111111111',
   balanceOnChain: async () => { throw new Error('no RPC in tests'); },
   sumSpendSinceUtcMidnight: () => 0,
+  reserveSpend: () => ({ ok: true, id: null, spentUsdc: 0 }),
   loadPrivateKey: walletMocks.loadPrivateKey,
   createPaymentClient: walletMocks.createPaymentClient,
 }));

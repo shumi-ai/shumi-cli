@@ -36,6 +36,7 @@ import { chainForNetwork, rpcUrlFor, getTokenBalance, getTokenMeta, KNOWN_ASSETS
 const CONFIG_DIR = join(homedir(), '.shumi');
 const KEYSTORE_PATH = join(CONFIG_DIR, 'wallet.json');
 const PAYMENTS_LOG_PATH = join(CONFIG_DIR, 'payments.log');
+const SPEND_LOG_PATH = join(CONFIG_DIR, 'spend.log');
 
 const KEYSTORE_FORMAT = 'shumi-keystore-v1';
 const KDF_N = 32768;     // scrypt CPU/mem cost — ~50ms on a recent laptop
@@ -348,7 +349,7 @@ export function buildOnrampUrl(destinationAddress, presetUsdAmount = 25) {
 /**
  * Append a payment receipt to ~/.shumi/payments.log (JSON-per-line). One row
  * per successful x402 settlement. Users can grep this offline for cost
- * reconciliation. Not load-bearing — failures are silent.
+ * reconciliation. Failures are silent: the daily cap counts spend.log, not this.
  */
 export function appendPaymentReceipt(fields) {
   try {
@@ -360,39 +361,93 @@ export function appendPaymentReceipt(fields) {
   }
 }
 
+// Money below is counted in whole micro-dollars, so sums are exact.
+const micros = (usd) => Math.round((parseFloat(usd) || 0) * 1e6);
+
+/** The rows of a JSON-per-line log. An unreadable file has none (fail-open). */
+function readJsonLines(path) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch { return []; }
+  return text.split('\n').flatMap((l) => {
+    // Tolerate malformed lines — old CLI versions, manual edits, etc.
+    try { const r = JSON.parse(l); return r && typeof r === 'object' ? [r] : []; } catch { return []; }
+  });
+}
+
+// spend.log rows that could not be written or read back, for example with a
+// read-only home directory. They still count within this process.
+const unlogged = [];
+
 /**
- * Read the receipt log and sum spending within a UTC date window. Used by the
- * daily-cap check before authorizing a new payment. The receipt log is the
- * single source of truth for client-side spend tracking — no separate DB.
+ * Spend on `day` ('YYYY-MM-DD', UTC) in micro-dollars. Two sources: spend.log
+ * has a row for every payment, written before the signature leaves this machine.
+ * payments.log adds only receipts with no such row, which older CLI versions
+ * wrote.
  *
- * Window is anchored to UTC midnight rather than rolling 24h: simpler mental
- * model ("today's spend"), and matches the `ts` ISO strings we write.
+ * When spend.log has a row `uptoId`, the rows after it are not counted.
+ */
+function spentMicros(day, uptoId) {
+  const file = readJsonLines(SPEND_LOG_PATH);
+  const inFile = new Set(file.map((r) => r.id));
+  const all = [...file, ...unlogged.filter((r) => r.released || !inFile.has(r.id))];
+  const known = new Set(all.map((r) => r.id));
+  const released = new Set(all.filter((r) => r.released).map((r) => r.id));
+  const later = new Set(inFile.has(uptoId) ? file.slice(file.findIndex((r) => r.id === uptoId) + 1) : []);
+
+  return [
+    ...all.filter((r) => !r.released && !released.has(r.id) && !later.has(r)),
+    ...readJsonLines(PAYMENTS_LOG_PATH).filter((r) => !r.spendId || !known.has(r.spendId)),
+  ]
+    .filter((r) => typeof r.ts === 'string' && r.ts.slice(0, 10) === day)
+    .reduce((sum, r) => sum + micros(r.amountUsdc), 0);
+}
+
+/**
+ * Today's spend in USDC dollars, since UTC midnight. Simpler than a rolling 24h
+ * ("today's spend"), and it matches the `ts` ISO strings we write.
  *
- * Returns total in USDC dollars as a number. Best-effort: on read error,
- * returns 0 (fail-open — we'd rather let a paying user through than block
- * them because the log got corrupted).
+ * A log that cannot be read counts as empty: we'd rather let a paying user
+ * through than block them because a file got corrupted.
  */
 export function sumSpendSinceUtcMidnight() {
+  return spentMicros(new Date().toISOString().slice(0, 10)) / 1e6;
+}
+
+function appendSpendRow(row) {
   try {
-    if (!existsSync(PAYMENTS_LOG_PATH)) return 0;
-    const today = new Date().toISOString().slice(0, 10); // 'YYYY-MM-DD'
-    const lines = readFileSync(PAYMENTS_LOG_PATH, 'utf8').split('\n').filter(Boolean);
-    let total = 0;
-    for (const l of lines) {
-      try {
-        const r = JSON.parse(l);
-        if (typeof r.ts === 'string' && r.ts.slice(0, 10) === today) {
-          // Skip failed payments (no tx hash) — only count actually-settled spend.
-          if (r.tx) total += parseFloat(r.amountUsdc) || 0;
-        }
-      } catch {
-        // Tolerate malformed lines — old CLI versions, manual edits, etc.
-      }
-    }
-    return total;
-  } catch {
-    return 0;
-  }
+    ensureConfigDir();
+    // The leading newline keeps this row readable after a half-written one.
+    writeFileSync(SPEND_LOG_PATH, '\n' + JSON.stringify(row) + '\n', { flag: 'a', mode: 0o600 });
+    if (readJsonLines(SPEND_LOG_PATH).some((r) => r.id === row.id)) return;
+  } catch { /* kept in memory below */ }
+  unlogged.push(row);
+}
+
+/**
+ * Count a payment toward the daily cap before it is signed. Returns
+ * { ok, id, spentUsdc }; when `ok` is false nothing was counted.
+ *
+ * Write first, then check. Appends land in one order that every process sees,
+ * and each payment counts only the rows ahead of its own, so parallel requests
+ * cannot both take the last of the allowance, in one process or in many.
+ */
+export function reserveSpend(amountUsdc, capUsdc) {
+  const id = randomBytes(12).toString('hex');
+  const ts = new Date().toISOString();
+  appendSpendRow({ id, ts, amountUsdc });
+  // The row's own date, so a payment at midnight still counts itself.
+  const total = spentMicros(ts.slice(0, 10), id);
+  const ok = total <= micros(capUsdc);
+  if (!ok) releaseSpend(id);
+  return { ok, id: ok ? id : null, spentUsdc: (total - micros(amountUsdc)) / 1e6 };
+}
+
+/** Take back a reserved payment. Only for one whose signature was never sent. */
+export function releaseSpend(id) {
+  if (!id) return;
+  const row = { id, released: true };
+  unlogged.push(row); // a reservation held in memory needs this one
+  appendSpendRow(row);
 }
 
 // Exported for tests

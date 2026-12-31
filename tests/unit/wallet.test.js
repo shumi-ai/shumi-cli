@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { existsSync, rmSync, mkdtempSync, writeFileSync, mkdirSync } from 'fs';
@@ -28,11 +28,12 @@ isolateHome();
 const wallet = await import('../../src/lib/wallet.js');
 const {
   createKeystore, loadPrivateKey, readKeystoreAddress,
-  hasKeystore, hasEnvKey, hasWallet, sumSpendSinceUtcMidnight,
+  hasKeystore, hasEnvKey, hasWallet, sumSpendSinceUtcMidnight, reserveSpend, releaseSpend, appendPaymentReceipt,
   __testing: { encryptKeystore, decryptKeystore, KEYSTORE_PATH },
 } = wallet;
 
 const PAYMENTS_LOG_PATH = join(tmpHome, '.shumi', 'payments.log');
+const SPEND_LOG_PATH = join(tmpHome, '.shumi', 'spend.log');
 
 describe('keystore — encrypt/decrypt round-trip', () => {
   it('encrypts then decrypts back to the same key', () => {
@@ -143,22 +144,22 @@ describe('sumSpendSinceUtcMidnight — daily-cap source of truth', () => {
     expect(sumSpendSinceUtcMidnight()).toBe(0);
   });
 
-  it('sums today\'s settled (tx-bearing) payments and ignores failures', () => {
+  it('sums today\'s receipts, with or without a transaction hash', () => {
     const today = new Date().toISOString();
     const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
     const lines = [
       // today, settled — counts
       JSON.stringify({ ts: today, amountUsdc: '0.005', tx: '0xabc' }),
       JSON.stringify({ ts: today, amountUsdc: '0.05', tx: '0xdef' }),
-      // today, NO tx — failed/declined — does NOT count
+      // today, no tx reported — it was still paid, so it counts
       JSON.stringify({ ts: today, amountUsdc: '0.10', tx: null }),
       // yesterday, settled — does NOT count (outside UTC-today window)
       JSON.stringify({ ts: yesterday, amountUsdc: '1.00', tx: '0x111' }),
     ].join('\n') + '\n';
     writeFileSync(PAYMENTS_LOG_PATH, lines, { mode: 0o600 });
     const total = sumSpendSinceUtcMidnight();
-    // 0.005 + 0.05 = 0.055
-    expect(total).toBeCloseTo(0.055, 6);
+    // 0.005 + 0.05 + 0.10 = 0.155
+    expect(total).toBeCloseTo(0.155, 6);
   });
 
   it('tolerates malformed lines (old format, manual edits)', () => {
@@ -170,6 +171,77 @@ describe('sumSpendSinceUtcMidnight — daily-cap source of truth', () => {
     ].join('\n') + '\n';
     writeFileSync(PAYMENTS_LOG_PATH, lines, { mode: 0o600 });
     expect(sumSpendSinceUtcMidnight()).toBeCloseTo(0.005, 6);
+  });
+});
+
+describe('reserveSpend — a payment counts before it is sent', () => {
+  beforeEach(() => {
+    mkdirSync(join(tmpHome, '.shumi'), { recursive: true });
+    for (const p of [PAYMENTS_LOG_PATH, SPEND_LOG_PATH]) rmSync(p, { recursive: true, force: true });
+  });
+
+  it('allows spend up to exactly the cap, then refuses without counting', () => {
+    for (let i = 0; i < 10; i++) expect(reserveSpend('0.1', '1.00').ok).toBe(true);
+    expect(reserveSpend('0.1', '1.00')).toEqual({ ok: false, id: null, spentUsdc: 1 });
+    expect(sumSpendSinceUtcMidnight()).toBe(1);
+  });
+  it('counts a payment and its receipt once', () => {
+    const { id } = reserveSpend('0.05', '1.00');
+    appendPaymentReceipt({ amountUsdc: '0.05', tx: null, spendId: id });
+    expect(sumSpendSinceUtcMidnight()).toBe(0.05);
+  });
+  it('still counts the receipt if spend.log is deleted', () => {
+    const { id } = reserveSpend('0.05', '1.00');
+    appendPaymentReceipt({ amountUsdc: '0.05', tx: '0x1', spendId: id });
+    rmSync(SPEND_LOG_PATH);
+    expect(sumSpendSinceUtcMidnight()).toBe(0.05);
+  });
+  it('adds receipts written by older versions', () => {
+    appendPaymentReceipt({ amountUsdc: '0.98', tx: '0x1' });
+    expect(reserveSpend('0.05', '1.00').ok).toBe(false);
+  });
+  it('gives back a payment that was never sent', () => {
+    releaseSpend(reserveSpend('1', '1.00').id);
+    expect(reserveSpend('1', '1.00').ok).toBe(true);
+  });
+  it('ignores yesterday and survives a half-written row', () => {
+    const ts = new Date(Date.now() - 26 * 3600_000).toISOString();
+    writeFileSync(SPEND_LOG_PATH, JSON.stringify({ id: 'old', ts, amountUsdc: '1' }) + '\n{"id":"to');
+    expect(reserveSpend('1', '1.00').ok).toBe(true);
+    expect(reserveSpend('0.01', '1.00').ok).toBe(false);
+  });
+  it('counts its own payment when UTC midnight passes during the check', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const real = Date.prototype.toISOString;
+    const spy = vi.spyOn(Date.prototype, 'toISOString').mockImplementation(function iso() {
+      const out = real.call(this);
+      vi.setSystemTime(new Date('2027-01-01T00:00:00.001Z'));
+      return out;
+    });
+    try {
+      vi.setSystemTime(new Date('2026-12-31T23:59:59.999Z'));
+      expect(reserveSpend('5', '1.00').ok).toBe(false);
+    } finally { spy.mockRestore(); vi.useRealTimers(); }
+  });
+  it('holds the cap within the process when spend.log is unusable', () => {
+    mkdirSync(SPEND_LOG_PATH); // a directory: cannot be read or written
+    const { ok, id } = reserveSpend('0.6', '1.00');
+    expect(ok).toBe(true);
+    expect(reserveSpend('0.6', '1.00').ok).toBe(false);
+    appendPaymentReceipt({ amountUsdc: '0.6', tx: '0x1', spendId: id });
+    expect(sumSpendSinceUtcMidnight()).toBe(0.6); // once, not twice
+    rmSync(PAYMENTS_LOG_PATH);
+    releaseSpend(id);
+    expect(sumSpendSinceUtcMidnight()).toBe(0);
+  });
+  it('one unusable log does not hide the other', () => {
+    mkdirSync(SPEND_LOG_PATH);
+    appendPaymentReceipt({ amountUsdc: '5', tx: '0x1' });
+    expect(reserveSpend('0.05', '0.20').ok).toBe(false);
+    for (const p of [PAYMENTS_LOG_PATH, SPEND_LOG_PATH]) rmSync(p, { recursive: true });
+    mkdirSync(PAYMENTS_LOG_PATH);
+    expect(reserveSpend('0.2', '0.20').ok).toBe(true);
+    expect(reserveSpend('0.05', '0.20').ok).toBe(false);
   });
 });
 
