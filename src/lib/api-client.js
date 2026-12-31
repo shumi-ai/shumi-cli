@@ -177,7 +177,7 @@ export async function apiGet(path, query = {}) {
     response = await fetchWithX402(url, {
       method: 'GET',
       headers: authHeaders(token),
-      signal: AbortSignal.timeout(TYPED_TIMEOUT_MS),
+      timeoutMs: TYPED_TIMEOUT_MS,
     });
   } catch (err) {
     // Payment-blocked errors carry .category='PAYMENT_BLOCKED' and a useful
@@ -245,7 +245,7 @@ export async function query({ messages, raw = false, archetype = 'base', command
       method: 'POST',
       headers,
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(300000),
+      timeoutMs: 300000,
     });
   } catch (err) {
     if (err?.category === 'PAYMENT_BLOCKED') {

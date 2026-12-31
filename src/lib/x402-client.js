@@ -441,8 +441,18 @@ function formatChallengePrompt({ priceStr, symbol, route, chainLabel, balanceFor
  * On 402: runs the full payment flow. Throws paymentBlocked on user decline /
  * insufficient funds / wallet not configured / max-price exceeded. Throws
  * the second response status on retry failure.
+ *
+ * `timeoutMs` limits each request on its own. One timer for the whole call would
+ * also run while the user reads the prompt or types a passphrase, and the paid
+ * request would then fail without being sent.
  */
-export async function fetchWithX402(input, init = {}) {
+export async function fetchWithX402(input, { timeoutMs, ...init } = {}) {
+  const send = (request) => {
+    const signals = [init.signal, timeoutMs && AbortSignal.timeout(timeoutMs)].filter(Boolean);
+    // A lone signal is passed as it is, so the usual case does not depend on any().
+    const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+    return fetch(input, { ...request, signal });
+  };
   lastPaymentMeta = null;
   // Tell the server we can read rows outside the frozen v1 network enum. It
   // withholds those rows from clients that do not say this, because an older
@@ -452,7 +462,7 @@ export async function fetchWithX402(input, init = {}) {
     ? Object.fromEntries(init.headers.entries())
     : { ...(init.headers || {}) };
   const announced = { ...init, headers: { ...baseHeaders, 'X-X402-Max-Version': '2' } };
-  const firstResponse = await fetch(input, announced);
+  const firstResponse = await send(announced);
   if (firstResponse.status !== 402) return firstResponse;
 
   // Clone the body — we'll need to retry the same request with X-PAYMENT.
@@ -624,8 +634,8 @@ export async function fetchWithX402(input, init = {}) {
       );
     }
 
-    // The caller's timeout may have run out while the user was answering. The
-    // request would never leave, so do not count or sign it.
+    // The caller may have cancelled while the user was answering. The request
+    // would never leave, so do not count or sign it.
     init.signal?.throwIfAborted();
 
     // Counted before signing, and kept whatever the server answers: once the
@@ -661,7 +671,7 @@ export async function fetchWithX402(input, init = {}) {
       ...announced,
       headers: { ...(announced.headers || {}), 'X-PAYMENT': paymentHeader },
     };
-    const retryResponse = await fetch(input, retryInit);
+    const retryResponse = await send(retryInit);
 
     if (retryResponse.status === 402) {
       // Server rejected our payment. Read the body for a reason.
